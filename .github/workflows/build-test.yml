@@ -1,8 +1,6 @@
-name: Auto Build Signed Test Release APK
+name: Build Signed Test Release APK
 
 on:
-  push:
-    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:

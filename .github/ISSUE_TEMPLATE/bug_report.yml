@@ -1,0 +1,116 @@
+name: "Bug Report"
+description: "Report a bug or unexpected behavior in Buge Files"
+title: "[Bug]: "
+labels: ["bug"]
+assignees:
+  - BugeStudioTeam
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ## Bug Report
+        Thank you for reporting an issue. Please provide as much detail as possible to help us identify and fix the problem quickly.
+
+  - type: checkboxes
+    id: requirements
+    attributes:
+      label: "Checklist"
+      description: "Please confirm before submitting"
+      options:
+        - label: "Buge Files is downloaded from official channels (GitHub Releases or F-Droid)"
+          required: true
+        - label: "I have searched existing Issues and confirmed this is not a duplicate"
+          required: true
+        - label: "I am able to reproduce this issue consistently"
+          required: false
+
+  - type: input
+    id: version
+    attributes:
+      label: "Latest Buge Files version available"
+      description: "Check the latest release version from the repository"
+      placeholder: "Example: 1.2.0"
+    validations:
+      required: true
+
+  - type: input
+    id: app_version
+    attributes:
+      label: "Your installed version"
+      description: "The version you are currently using (found in app settings > About)"
+      placeholder: "Example: 1.2.3"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: android_version
+    attributes:
+      label: "Android version"
+      description: "The operating system version of your device"
+      options:
+        - "Android 8.0 (API 26)"
+        - "Android 9.0 (API 28)"
+        - "Android 10 (API 29)"
+        - "Android 11 (API 30)"
+        - "Android 12 / 12L (API 31/32)"
+        - "Android 13 (API 33)"
+        - "Android 14 (API 34)"
+        - "Android 15 (API 35)"
+        - "Android 16 (API 36) or higher"
+    validations:
+      required: true
+
+  - type: input
+    id: device
+    attributes:
+      label: "Device model"
+      description: "Your phone or tablet model"
+      placeholder: "Example: Google Pixel 7 Pro, Samsung Galaxy S24 Ultra"
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproducer
+    attributes:
+      label: "Steps to reproduce the bug"
+      description: "Provide clear, step-by-step instructions to reproduce the issue"
+      placeholder: |
+        1. Open Buge Files
+        2. Navigate to Settings tab
+        3. Tap Theme
+        4. App crashes
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: "What actually happened"
+      description: "Describe the unexpected behavior, error messages, or crashes. You can also attach logs or screenshots."
+      placeholder: "Example: The app crashed when trying open a folder..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected-behaviour
+    attributes:
+      label: "What you expected to happen"
+      description: "Describe what should have happened instead"
+      placeholder: "Example: Jump to the selected location..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: additional-context
+    attributes:
+      label: "Additional context"
+      description: "Add any other information that might help diagnose the issue"
+      placeholder: "Example: This only happens when using Shizuku in wireless debugging mode."
+    validations:
+      required: false
+
+  - type: markdown
+    attributes:
+      value: |
+        ---
+        Thank you for reporting this issue. The development team will review it as soon as possible. By submitting this report, you agree to abide by the project's [GNU GPL v3.0](https://github.com/BugeStudioTeam/Buge-Files/blob/main/LICENSE) open-source license.
