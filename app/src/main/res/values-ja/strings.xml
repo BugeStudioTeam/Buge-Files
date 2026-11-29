@@ -225,4 +225,5 @@
     <string name="auto_remount">自動で読み書き可能に再マウント</string>
     <string name="auto_remount_summary">変更前にシステムパーティションを読み書き可能に再マウント（root）</string>
     <string name="search_settings">設定を検索</string>
+    <string name="cut">切り取り</string>
 </resources>

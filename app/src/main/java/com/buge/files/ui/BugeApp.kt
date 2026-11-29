@@ -86,6 +86,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DeleteSweep
@@ -351,7 +352,7 @@ fun BugeApp(
                             onClearSelection = viewModel::clearSelection,
                             onSelectAll = viewModel::selectAll,
                             onCopy = { viewModel.copySelected(ClipboardMode.COPY) },
-                            onMove = { viewModel.copySelected(ClipboardMode.MOVE) },
+                            onCut = { viewModel.copySelected(ClipboardMode.MOVE) },
                             onRename = { selected.singleOrNull()?.let { renameTarget = it } },
                             onCompress = { showCompress = true },
                             onShare = { onShareFiles(selected) },
@@ -594,7 +595,7 @@ private fun BugeTopBar(
     onToggleRootMenu: () -> Unit, onSelectRoot: (RootLocation) -> Unit, onShowTasks: () -> Unit, onShowActions: () -> Unit,
     onRefresh: () -> Unit, onCopyPath: () -> Unit,
     onChangeView: () -> Unit, onClearSelection: () -> Unit, onSelectAll: () -> Unit,
-    onCopy: () -> Unit, onMove: () -> Unit, onRename: () -> Unit, onCompress: () -> Unit, onShare: () -> Unit, onDelete: () -> Unit,
+    onCopy: () -> Unit, onCut: () -> Unit, onRename: () -> Unit, onCompress: () -> Unit, onShare: () -> Unit, onDelete: () -> Unit,
     canFavorite: Boolean, onFavorite: () -> Unit,
     rootMenuExpanded: Boolean, onAddLocation: () -> Unit, onAddSmb: () -> Unit, onRemoveRoot: (RootLocation) -> Unit
 ) {
@@ -630,7 +631,7 @@ private fun BugeTopBar(
                 selectionCount > 0 -> {
                     IconButton(onClick = onSelectAll) { Icon(Icons.Outlined.SelectAll, language.t("select_all")) }
                     IconButton(onClick = onCopy) { Icon(Icons.Outlined.ContentCopy, language.t("copy")) }
-                    IconButton(onClick = onMove) { Icon(Icons.AutoMirrored.Outlined.DriveFileMove, language.t("move")) }
+                    IconButton(onClick = onCut) { Icon(Icons.Outlined.ContentCut, language.t("cut")) }
                     Box {
                         IconButton(onClick = { selectionMenu = true }) { Icon(Icons.Outlined.MoreVert, language.t("details")) }
                         DropdownMenu(expanded = selectionMenu, onDismissRequest = { selectionMenu = false }) {

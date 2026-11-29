@@ -225,4 +225,5 @@
     <string name="auto_remount">自动重新挂载为读写</string>
     <string name="auto_remount_summary">修改前将系统分区重新挂载为读写（root）</string>
     <string name="search_settings">搜索设置</string>
+    <string name="cut">剪切</string>
 </resources>

@@ -225,4 +225,5 @@
     <string name="auto_remount">Автоматическое перемонтирование в rw</string>
     <string name="auto_remount_summary">Перемонтировать системные разделы в режим чтения-записи перед изменениями (root)</string>
     <string name="search_settings">Поиск настроек</string>
+    <string name="cut">Вырезать</string>
 </resources>

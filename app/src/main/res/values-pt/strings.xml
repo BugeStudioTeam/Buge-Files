@@ -225,4 +225,5 @@
     <string name="auto_remount">Remontar automaticamente em leitura-escrita</string>
     <string name="auto_remount_summary">Remontar as partições do sistema em leitura-escrita antes de alterar (root)</string>
     <string name="search_settings">Procurar definições</string>
+    <string name="cut">Cortar</string>
 </resources>

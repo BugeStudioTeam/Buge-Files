@@ -225,4 +225,5 @@
     <string name="auto_remount">إعادة التحميل التلقائي للقراءة والكتابة</string>
     <string name="auto_remount_summary">إعادة تحميل أقسام النظام للقراءة والكتابة قبل التعديل (root)</string>
     <string name="search_settings">البحث في الإعدادات</string>
+    <string name="cut">قص</string>
 </resources>
