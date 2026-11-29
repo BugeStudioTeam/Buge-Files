@@ -483,7 +483,7 @@ fun BugeApp(
             SortAndViewSheet(
                 language = language, sortOption = viewModel.sortOption, ascending = viewModel.ascending,
                 viewMode = settings.viewMode, showHidden = settings.showHidden,
-                onSort = viewModel::setSort, onAscendingChange = viewModel::setAscending,
+                onSort = viewModel::setSort, onAscendingChange = viewModel::updateAscending,
                 onView = viewModel::setViewMode, onToggleHidden = viewModel::toggleHidden,
                 onDismiss = { showActions = false }
             )

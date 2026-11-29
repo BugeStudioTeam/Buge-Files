@@ -592,7 +592,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         refresh()
     }
 
-    fun setAscending(value: Boolean) {
+    fun updateAscending(value: Boolean) {
         ascending = value
         viewModelScope.launch { settingsRepository.update(_settings.value.copy(sortOption = sortOption, sortAscending = value)) }
         refresh()
