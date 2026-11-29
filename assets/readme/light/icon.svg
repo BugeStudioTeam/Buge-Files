@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="267" height="267" viewBox="0 0 267 267" fill="none">
+  <defs>
+    
+    <clipPath id="folder-front">
+      <rect x="64" y="102" width="144" height="101" rx="14" />
+    </clipPath>
+  </defs>
+
+  
+  <rect width="267" height="267" rx="56" fill="#FFFFFF" />
+
+  
+  <path d="M64 89C64 82.3726 69.3726 77 76 77H108.5C112.5 77 115.8 78.8 118.5 82L123.5 88C126.2 91.2 129.5 93 133.5 93H191C197.627 93 203 98.3726 203 105V188C203 194.627 197.627 200 191 200H76C69.3726 200 64 194.627 64 188V89Z" fill="#1A73E8" />
+
+  
+  <g clip-path="url(#folder-front)">
+    
+    <rect x="64" y="102" width="144" height="101" fill="#237AE8" />
+    
+    
+    <polygon points="64,167 132,129 132,203 64,203" fill="#4DB1FA" />
+    
+    
+    <polygon points="132,129 178,102 208,102 208,203 132,203" fill="#B5E0FF" />
+  </g>
+</svg>
