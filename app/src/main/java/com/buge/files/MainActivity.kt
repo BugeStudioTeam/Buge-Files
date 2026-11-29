@@ -126,6 +126,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         viewModel.refreshShizuku()
         viewModel.refreshStorageRoots()
+        viewModel.refresh()
         if (awaitingAllFilesAccess) {
             awaitingAllFilesAccess = false
             viewModel.refreshDirectStorageAccess(preferDirect = true)

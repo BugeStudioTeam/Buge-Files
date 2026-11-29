@@ -40,6 +40,8 @@ class SettingsRepository(private val context: Context) {
         val pureBlack = booleanPreferencesKey("pure_black")
         val useSystemFont = booleanPreferencesKey("use_system_font")
         val autoRemount = booleanPreferencesKey("auto_remount")
+        val sortOption = stringPreferencesKey("sort_option")
+        val sortAscending = booleanPreferencesKey("sort_ascending")
         val roots = stringSetPreferencesKey("roots")
         val bookmarks = stringSetPreferencesKey("bookmarks")
         val fileFavorites = stringSetPreferencesKey("file_favorites")
@@ -68,7 +70,9 @@ class SettingsRepository(private val context: Context) {
             fabStyle = enumValue(prefs[Keys.fabStyle], FabStyle.EXTENDED),
             pureBlack = prefs[Keys.pureBlack] ?: false,
             useSystemFont = prefs[Keys.useSystemFont] ?: false,
-            autoRemount = prefs[Keys.autoRemount] ?: false
+            autoRemount = prefs[Keys.autoRemount] ?: false,
+            sortOption = enumValue(prefs[Keys.sortOption], SortOption.NAME),
+            sortAscending = prefs[Keys.sortAscending] ?: true
         )
     }
 
@@ -107,6 +111,8 @@ class SettingsRepository(private val context: Context) {
         prefs[Keys.pureBlack] = settings.pureBlack
         prefs[Keys.useSystemFont] = settings.useSystemFont
         prefs[Keys.autoRemount] = settings.autoRemount
+        prefs[Keys.sortOption] = settings.sortOption.name
+        prefs[Keys.sortAscending] = settings.sortAscending
     }
 
     suspend fun addRoot(location: RootLocation) = context.dataStore.edit { prefs ->

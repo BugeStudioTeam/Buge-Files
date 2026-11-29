@@ -6,6 +6,9 @@
 package com.buge.files
 
 import android.app.Activity
+import android.content.Context
+import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.SystemClock
 import android.widget.Toast
@@ -86,6 +89,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DeleteSweep
@@ -212,6 +216,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import java.io.File
@@ -351,7 +356,7 @@ fun BugeApp(
                             onClearSelection = viewModel::clearSelection,
                             onSelectAll = viewModel::selectAll,
                             onCopy = { viewModel.copySelected(ClipboardMode.COPY) },
-                            onMove = { viewModel.copySelected(ClipboardMode.MOVE) },
+                            onCut = { viewModel.copySelected(ClipboardMode.MOVE) },
                             onRename = { selected.singleOrNull()?.let { renameTarget = it } },
                             onCompress = { showCompress = true },
                             onShare = { onShareFiles(selected) },
@@ -457,7 +462,10 @@ fun BugeApp(
                                 loading = viewModel.isStorageLoading, onRequestFolder = onRequestFolder,
                                 onRefresh = viewModel::refreshStorage,
                                 onOpenFile = { if (pickOnly) onOpenFile(it) else viewModel.openEntry(it, onOpenFile) },
-                                onInfo = viewModel::showInfo
+                                onInfo = viewModel::showInfo,
+                                onDeleteFile = viewModel::deleteFromStorage,
+                                roots = roots,
+                                onSelectRoot = { location -> viewModel.selectRoot(location, reportFailure = true); viewModel.refreshStorage() }
                             )
                             AppDestination.SETTINGS -> SettingsScreen(
                                 modifier = Modifier.padding(padding), language = language, settings = settings,
@@ -473,9 +481,10 @@ fun BugeApp(
 
         if (showActions) {
             SortAndViewSheet(
-                language = language, sortOption = viewModel.sortOption,
+                language = language, sortOption = viewModel.sortOption, ascending = viewModel.ascending,
                 viewMode = settings.viewMode, showHidden = settings.showHidden,
-                onSort = viewModel::setSort, onView = viewModel::setViewMode, onToggleHidden = viewModel::toggleHidden,
+                onSort = viewModel::setSort, onAscendingChange = viewModel::updateAscending,
+                onView = viewModel::setViewMode, onToggleHidden = viewModel::toggleHidden,
                 onDismiss = { showActions = false }
             )
         }
@@ -594,7 +603,7 @@ private fun BugeTopBar(
     onToggleRootMenu: () -> Unit, onSelectRoot: (RootLocation) -> Unit, onShowTasks: () -> Unit, onShowActions: () -> Unit,
     onRefresh: () -> Unit, onCopyPath: () -> Unit,
     onChangeView: () -> Unit, onClearSelection: () -> Unit, onSelectAll: () -> Unit,
-    onCopy: () -> Unit, onMove: () -> Unit, onRename: () -> Unit, onCompress: () -> Unit, onShare: () -> Unit, onDelete: () -> Unit,
+    onCopy: () -> Unit, onCut: () -> Unit, onRename: () -> Unit, onCompress: () -> Unit, onShare: () -> Unit, onDelete: () -> Unit,
     canFavorite: Boolean, onFavorite: () -> Unit,
     rootMenuExpanded: Boolean, onAddLocation: () -> Unit, onAddSmb: () -> Unit, onRemoveRoot: (RootLocation) -> Unit
 ) {
@@ -630,7 +639,7 @@ private fun BugeTopBar(
                 selectionCount > 0 -> {
                     IconButton(onClick = onSelectAll) { Icon(Icons.Outlined.SelectAll, language.t("select_all")) }
                     IconButton(onClick = onCopy) { Icon(Icons.Outlined.ContentCopy, language.t("copy")) }
-                    IconButton(onClick = onMove) { Icon(Icons.AutoMirrored.Outlined.DriveFileMove, language.t("move")) }
+                    IconButton(onClick = onCut) { Icon(Icons.Outlined.ContentCut, language.t("cut")) }
                     Box {
                         IconButton(onClick = { selectionMenu = true }) { Icon(Icons.Outlined.MoreVert, language.t("details")) }
                         DropdownMenu(expanded = selectionMenu, onDismissRequest = { selectionMenu = false }) {
@@ -1007,7 +1016,16 @@ private fun FileListItem(entry: FileEntry, language: AppLanguage, compact: Boole
     if (showThumbnails) LaunchedEffect(entry.uri, thumbnailVersion) { onNeedThumbnail(entry) }
     Surface(shape = itemShape, color = container, modifier = Modifier.fillMaxWidth().animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)).scale(selectionScale).clip(itemShape).combinedClickable(onClick = { if (selectionActive || selected) onToggleSelection(entry) else if (entry.isDirectory) onOpenDirectory(entry) else onOpenFile(entry) }, onLongClick = { onToggleSelection(entry) })) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp, vertical = if (compact) 7.dp else 11.dp)) {
-            if (selected) Checkbox(checked = true, onCheckedChange = { onToggleSelection(entry) }) else FileGlyph(icon, entry.isDirectory, entry = entry, showThumbnails = showThumbnails, thumbnailFile = thumbnailSource(entry), versionKey = thumbnailVersion)
+            Box {
+                FileGlyph(icon, entry.isDirectory, entry = entry, showThumbnails = showThumbnails, thumbnailFile = thumbnailSource(entry), versionKey = thumbnailVersion)
+                if (selected) {
+                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary, modifier = Modifier.align(Alignment.BottomEnd).size(18.dp)) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.Check, null, modifier = Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onPrimary)
+                        }
+                    }
+                }
+            }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(entry.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1040,14 +1058,25 @@ private fun FileGridItem(entry: FileEntry, language: AppLanguage, selected: Bool
 private fun FileGlyph(icon: ImageVector, folder: Boolean, size: Dp = 30.dp, entry: FileEntry? = null, showThumbnails: Boolean = false, thumbnailFile: File? = null, versionKey: Int = 0) {
     val context = LocalContext.current
     var apkIcon by remember(entry?.uri) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var packageIcon by remember(entry?.uri) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var audioArt by remember(entry?.uri, versionKey) { mutableStateOf<android.graphics.Bitmap?>(null) }
     var thumbnailFailed by remember(entry?.uri, versionKey) { mutableStateOf(false) }
     LaunchedEffect(entry?.uri) {
-        if (entry?.isApkPackage() == true) apkIcon = ApkRepository(context).loadIcon(entry)
+        if (entry?.isApkPackage() == true) {
+            apkIcon = ApkRepository(context).loadIcon(entry)
+        } else if (entry?.isDirectory == true) {
+            packageIcon = loadPackageFolderIcon(context, entry)
+        }
+        if (showThumbnails && entry?.isAudioFile() == true) {
+            audioArt = loadAudioArtwork(context, entry, thumbnailFile)
+        }
     }
     val thumbnail = entry?.takeIf { showThumbnails && !it.isDirectory && (it.isImageFile() || it.isVideoFile()) }?.let { thumbnailFile }
     Surface(color = if (folder) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.tertiaryContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.size(size + 16.dp)) {
         Box(contentAlignment = Alignment.Center) {
-            if (thumbnail != null && !thumbnailFailed) {
+            if (audioArt != null) {
+                androidx.compose.foundation.Image(bitmap = audioArt!!.asImageBitmap(), contentDescription = entry?.name, modifier = Modifier.size(size + 16.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
+            } else if (thumbnail != null && !thumbnailFailed) {
                 AsyncImage(
                     model = thumbnail,
                     contentDescription = entry?.name,
@@ -1055,6 +1084,8 @@ private fun FileGlyph(icon: ImageVector, folder: Boolean, size: Dp = 30.dp, entr
                     modifier = Modifier.size(size + 16.dp).clip(RoundedCornerShape(12.dp)),
                     onError = { thumbnailFailed = true }
                 )
+            } else if (packageIcon != null) {
+                androidx.compose.foundation.Image(bitmap = packageIcon!!.asImageBitmap(), contentDescription = null, modifier = Modifier.size(size), contentScale = ContentScale.Fit)
             } else if (apkIcon != null) {
                 androidx.compose.foundation.Image(bitmap = apkIcon!!.asImageBitmap(), contentDescription = null, modifier = Modifier.size(size), contentScale = ContentScale.Fit)
             } else {
@@ -1063,6 +1094,29 @@ private fun FileGlyph(icon: ImageVector, folder: Boolean, size: Dp = 30.dp, entr
         }
     }
 }
+
+private fun loadPackageFolderIcon(context: Context, entry: FileEntry): android.graphics.Bitmap? {
+    val path = entry.uri.path ?: return null
+    val parent = path.substringBeforeLast('/', "")
+    val isPackageFolder = parent.contains("/Android/data") || parent.contains("/Android/obb") ||
+        parent.contains("/Android/media") || parent.startsWith("/data/data") || parent.startsWith("/data/user")
+    if (!isPackageFolder) return null
+    val name = entry.name
+    if (!name.contains('.') || !name.matches(Regex("[A-Za-z0-9_.]+"))) return null
+    return runCatching { context.packageManager.getApplicationIcon(name).toBitmap(96, 96) }.getOrNull()
+}
+
+private fun loadAudioArtwork(context: Context, entry: FileEntry, file: File?): android.graphics.Bitmap? = runCatching {
+    val retriever = MediaMetadataRetriever()
+    try {
+        val path = file?.absolutePath ?: entry.uri.path
+        if (path != null) retriever.setDataSource(path) else retriever.setDataSource(context, entry.uri)
+        val bytes = retriever.embeddedPicture
+        bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+    } finally {
+        runCatching { retriever.release() }
+    }
+}.getOrNull()
 
 @Composable
 private fun RecentsScreen(modifier: Modifier, language: AppLanguage, items: List<FileEntry>, compact: Boolean, onOpen: (FileEntry) -> Unit, onInfo: (FileEntry) -> Unit) {
@@ -1147,8 +1201,22 @@ private fun StorageScreen(
     onRequestFolder: () -> Unit,
     onRefresh: () -> Unit,
     onOpenFile: (FileEntry) -> Unit,
-    onInfo: (FileEntry) -> Unit
+    onInfo: (FileEntry) -> Unit,
+    onDeleteFile: (FileEntry) -> Unit,
+    roots: List<RootLocation>,
+    onSelectRoot: (RootLocation) -> Unit
 ) {
+    var driveMenuExpanded by remember { mutableStateOf(false) }
+    var pendingDelete by remember { mutableStateOf<FileEntry?>(null) }
+    pendingDelete?.let { entry ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text(entry.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+            text = { Text("Remove this file?") },
+            confirmButton = { TextButton(onClick = { pendingDelete = null; onDeleteFile(entry) }) { Text(language.t("delete"), color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text(language.t("cancel")) } }
+        )
+    }
     if (root == null) { EmptyLocationScreen(modifier, language, onRequestFolder); return }
     val categories = listOf(
         StorageCategory(language.t("documents"), data.documents, data.documentFiles, Color(0xFF7C4DFF), Icons.Outlined.Description),
@@ -1163,7 +1231,22 @@ private fun StorageScreen(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(language.t("storage"), style = MaterialTheme.typography.headlineLarge)
-                    Text(root.label, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Box {
+                        OutlinedButton(onClick = { driveMenuExpanded = true }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
+                            Icon(Icons.Outlined.Storage, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(root.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        DropdownMenu(expanded = driveMenuExpanded, onDismissRequest = { driveMenuExpanded = false }) {
+                            roots.forEach { location ->
+                                DropdownMenuItem(
+                                    text = { Text(location.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    leadingIcon = { Icon(if (location.uri == root.uri) Icons.Outlined.Storage else Icons.Outlined.Folder, null) },
+                                    onClick = { driveMenuExpanded = false; onSelectRoot(location) }
+                                )
+                            }
+                        }
+                    }
                 }
                 IconButton(onClick = onRefresh) { Icon(Icons.Outlined.Refresh, null) }
             }
@@ -1199,7 +1282,7 @@ private fun StorageScreen(
             item {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     data.largestFiles.forEachIndexed { index, entry ->
-                        LargestFileRow(entry, language, onOpenFile, onInfo, groupItemShape(index, data.largestFiles.size))
+                        LargestFileRow(entry, language, onOpenFile, onInfo, groupItemShape(index, data.largestFiles.size)) { pendingDelete = entry }
                     }
                 }
             }
@@ -1257,7 +1340,11 @@ private fun StorageRing(categories: List<StorageCategory>, total: Long, modifier
         categories.filter { it.value > 0L }.forEach { category ->
             val sweep = category.value.toFloat() / total.toFloat() * 360f * progress
             if (sweep <= minimumGap) {
-                drawArc(category.color, start, sweep, false, topLeft, arcSize, style = Stroke(stroke, cap = StrokeCap.Butt))
+                val angleRad = Math.toRadians((start + sweep / 2f).toDouble())
+                val dotRadius = minOf(stroke / 2f, (radius * (sweep * Math.PI.toFloat() / 180f)) / 2f).coerceAtLeast(1f)
+                val centerX = size.width / 2f + radius * kotlin.math.cos(angleRad).toFloat()
+                val centerY = size.height / 2f + radius * kotlin.math.sin(angleRad).toFloat()
+                drawCircle(category.color, dotRadius, Offset(centerX, centerY))
             } else {
                 val gap = (sweep * 0.15f).coerceIn(minimumGap, 12f)
                 drawArc(category.color, start + gap / 2f, (sweep - gap).coerceAtLeast(0f), false, topLeft, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
@@ -1312,7 +1399,7 @@ private fun StorageCategoriesCard(categories: List<StorageCategory>, total: Long
 }
 
 @Composable
-private fun LargestFileRow(entry: FileEntry, language: AppLanguage, onOpen: (FileEntry) -> Unit, onInfo: (FileEntry) -> Unit, shape: RoundedCornerShape) {
+private fun LargestFileRow(entry: FileEntry, language: AppLanguage, onOpen: (FileEntry) -> Unit, onInfo: (FileEntry) -> Unit, shape: RoundedCornerShape, onDelete: () -> Unit) {
     Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().clip(shape).clickable { onOpen(entry) }) {
         Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             FileGlyph(iconFor(entry), false, 22.dp, entry = entry)
@@ -1323,6 +1410,7 @@ private fun LargestFileRow(entry: FileEntry, language: AppLanguage, onOpen: (Fil
             }
             Text(formatBytes(entry.size), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 8.dp))
             IconButton(onClick = { onInfo(entry) }) { Icon(Icons.Outlined.Info, null) }
+            IconButton(onClick = onDelete) { Icon(Icons.Outlined.DeleteOutline, null, tint = MaterialTheme.colorScheme.error) }
         }
     }
 }
@@ -1999,7 +2087,7 @@ private fun TaskListSheet(language: AppLanguage, tasks: List<FileTask>, activeId
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-private fun SortAndViewSheet(language: AppLanguage, sortOption: SortOption, viewMode: ViewMode, showHidden: Boolean, onSort: (SortOption) -> Unit, onView: (ViewMode) -> Unit, onToggleHidden: () -> Unit, onDismiss: () -> Unit) {
+private fun SortAndViewSheet(language: AppLanguage, sortOption: SortOption, ascending: Boolean, viewMode: ViewMode, showHidden: Boolean, onSort: (SortOption) -> Unit, onAscendingChange: (Boolean) -> Unit, onView: (ViewMode) -> Unit, onToggleHidden: () -> Unit, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(language.t("sort"), style = MaterialTheme.typography.headlineSmall)
@@ -2015,6 +2103,7 @@ private fun SortAndViewSheet(language: AppLanguage, sortOption: SortOption, view
                     )
                 }
             }
+            SettingSwitch(language.t("reverse_sort"), !ascending, 0, 1, supportingText = language.t("reverse_sort_summary")) { onAscendingChange(!it) }
             HorizontalDivider(); Text(language.t("view"), style = MaterialTheme.typography.titleLarge)
             ChoiceRow(listOf(ViewMode.LIST to language.t("list"), ViewMode.GRID to language.t("grid")), viewMode, onView)
             SettingSwitch(language.t("hidden"), showHidden, 0, 1) { onToggleHidden() }

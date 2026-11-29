@@ -225,4 +225,7 @@
     <string name="auto_remount">Remontar automáticamente en lectura-escritura</string>
     <string name="auto_remount_summary">Remontar las particiones del sistema en lectura-escritura antes de modificarlas (root)</string>
     <string name="search_settings">Buscar ajustes</string>
+    <string name="cut">Cortar</string>
+    <string name="reverse_sort">Orden inverso</string>
+    <string name="reverse_sort_summary">Ordenar de Z a A o del mayor al menor</string>
 </resources>

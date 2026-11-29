@@ -220,6 +220,8 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
                     lastRootCommand = newSettings.rootCommand
                     detectRootAccess()
                 }
+                sortOption = newSettings.sortOption
+                ascending = newSettings.sortAscending
                 if (!newSettings.showRecents) {
                     recentItems.clear()
                     if (destination == AppDestination.RECENTS) destination = AppDestination.BROWSE
@@ -586,6 +588,13 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setSort(option: SortOption) {
         if (option == sortOption) ascending = !ascending else { sortOption = option; ascending = true }
+        viewModelScope.launch { settingsRepository.update(_settings.value.copy(sortOption = sortOption, sortAscending = ascending)) }
+        refresh()
+    }
+
+    fun updateAscending(value: Boolean) {
+        ascending = value
+        viewModelScope.launch { settingsRepository.update(_settings.value.copy(sortOption = sortOption, sortAscending = value)) }
         refresh()
     }
 
@@ -736,6 +745,13 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         isSearching = false
         refresh()
         return true
+    }
+
+    fun deleteFromStorage(entry: FileEntry) = viewModelScope.launch {
+        val result = if (SmbUri.isSmb(entry.uri)) smbRepository.delete(listOf(entry)) else fileRepository.delete(listOf(entry))
+        showMessage(result.message)
+        refresh()
+        refreshStorage()
     }
 
     fun deleteSelected() = delete(selectedEntries())
@@ -934,14 +950,14 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun thumbnailSource(entry: FileEntry): File? {
         if (entry.isDirectory) return null
-        if (!entry.isImageFile() && !entry.isVideoFile()) return null
+        if (!entry.isImageFile() && !entry.isVideoFile() && !entry.isAudioFile()) return null
         if (needsMaterialize(entry)) return thumbnailCache[entry.uri.toString()]
         return entry.uri.path?.let(::File)
     }
 
     fun loadThumbnail(entry: FileEntry) {
         if (entry.isDirectory) return
-        if (!entry.isImageFile() && !entry.isVideoFile()) return
+        if (!entry.isImageFile() && !entry.isVideoFile() && !entry.isAudioFile()) return
         if (!needsMaterialize(entry)) return
         val key = entry.uri.toString()
         if (thumbnailCache.containsKey(key)) return

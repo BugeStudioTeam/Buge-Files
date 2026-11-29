@@ -225,4 +225,7 @@
     <string name="auto_remount">Автоматическое перемонтирование в rw</string>
     <string name="auto_remount_summary">Перемонтировать системные разделы в режим чтения-записи перед изменениями (root)</string>
     <string name="search_settings">Поиск настроек</string>
+    <string name="cut">Вырезать</string>
+    <string name="reverse_sort">Обратный порядок</string>
+    <string name="reverse_sort_summary">Сортировать от Я до А или от большего к меньшему</string>
 </resources>

@@ -225,4 +225,7 @@
     <string name="auto_remount">自動で読み書き可能に再マウント</string>
     <string name="auto_remount_summary">変更前にシステムパーティションを読み書き可能に再マウント（root）</string>
     <string name="search_settings">設定を検索</string>
+    <string name="cut">切り取り</string>
+    <string name="reverse_sort">逆順</string>
+    <string name="reverse_sort_summary">Z から A、または大きい順に並べ替え</string>
 </resources>

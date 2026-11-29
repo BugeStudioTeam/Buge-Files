@@ -116,7 +116,9 @@ data class AppSettings(
     val fabStyle: FabStyle = FabStyle.EXTENDED,
     val pureBlack: Boolean = false,
     val useSystemFont: Boolean = false,
-    val autoRemount: Boolean = false
+    val autoRemount: Boolean = false,
+    val sortOption: SortOption = SortOption.NAME,
+    val sortAscending: Boolean = true
 )
 
 @Immutable
