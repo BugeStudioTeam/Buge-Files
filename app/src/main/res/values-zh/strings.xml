@@ -226,4 +226,6 @@
     <string name="auto_remount_summary">修改前将系统分区重新挂载为读写（root）</string>
     <string name="search_settings">搜索设置</string>
     <string name="cut">剪切</string>
+    <string name="reverse_sort">反向排序</string>
+    <string name="reverse_sort_summary">从 Z 到 A 或从大到小排序</string>
 </resources>

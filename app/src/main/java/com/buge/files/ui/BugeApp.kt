@@ -476,9 +476,10 @@ fun BugeApp(
 
         if (showActions) {
             SortAndViewSheet(
-                language = language, sortOption = viewModel.sortOption,
+                language = language, sortOption = viewModel.sortOption, ascending = viewModel.ascending,
                 viewMode = settings.viewMode, showHidden = settings.showHidden,
-                onSort = viewModel::setSort, onView = viewModel::setViewMode, onToggleHidden = viewModel::toggleHidden,
+                onSort = viewModel::setSort, onAscendingChange = viewModel::setAscending,
+                onView = viewModel::setViewMode, onToggleHidden = viewModel::toggleHidden,
                 onDismiss = { showActions = false }
             )
         }
@@ -2029,7 +2030,7 @@ private fun TaskListSheet(language: AppLanguage, tasks: List<FileTask>, activeId
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-private fun SortAndViewSheet(language: AppLanguage, sortOption: SortOption, viewMode: ViewMode, showHidden: Boolean, onSort: (SortOption) -> Unit, onView: (ViewMode) -> Unit, onToggleHidden: () -> Unit, onDismiss: () -> Unit) {
+private fun SortAndViewSheet(language: AppLanguage, sortOption: SortOption, ascending: Boolean, viewMode: ViewMode, showHidden: Boolean, onSort: (SortOption) -> Unit, onAscendingChange: (Boolean) -> Unit, onView: (ViewMode) -> Unit, onToggleHidden: () -> Unit, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(language.t("sort"), style = MaterialTheme.typography.headlineSmall)
@@ -2045,6 +2046,7 @@ private fun SortAndViewSheet(language: AppLanguage, sortOption: SortOption, view
                     )
                 }
             }
+            SettingSwitch(language.t("reverse_sort"), !ascending, 0, 1, supportingText = language.t("reverse_sort_summary")) { onAscendingChange(!it) }
             HorizontalDivider(); Text(language.t("view"), style = MaterialTheme.typography.titleLarge)
             ChoiceRow(listOf(ViewMode.LIST to language.t("list"), ViewMode.GRID to language.t("grid")), viewMode, onView)
             SettingSwitch(language.t("hidden"), showHidden, 0, 1) { onToggleHidden() }

@@ -226,4 +226,6 @@
     <string name="auto_remount_summary">변경 전에 시스템 파티션을 읽기-쓰기로 재마운트(root)</string>
     <string name="search_settings">설정 검색</string>
     <string name="cut">잘라내기</string>
+    <string name="reverse_sort">역순</string>
+    <string name="reverse_sort_summary">Z에서 A로 또는 큰 것부터 정렬</string>
 </resources>

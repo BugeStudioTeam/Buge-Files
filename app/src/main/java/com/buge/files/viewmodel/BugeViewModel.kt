@@ -220,6 +220,8 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
                     lastRootCommand = newSettings.rootCommand
                     detectRootAccess()
                 }
+                sortOption = newSettings.sortOption
+                ascending = newSettings.sortAscending
                 if (!newSettings.showRecents) {
                     recentItems.clear()
                     if (destination == AppDestination.RECENTS) destination = AppDestination.BROWSE
@@ -586,6 +588,13 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setSort(option: SortOption) {
         if (option == sortOption) ascending = !ascending else { sortOption = option; ascending = true }
+        viewModelScope.launch { settingsRepository.update(_settings.value.copy(sortOption = sortOption, sortAscending = ascending)) }
+        refresh()
+    }
+
+    fun setAscending(value: Boolean) {
+        ascending = value
+        viewModelScope.launch { settingsRepository.update(_settings.value.copy(sortOption = sortOption, sortAscending = value)) }
         refresh()
     }
 

@@ -226,4 +226,6 @@
     <string name="auto_remount_summary">Remount system partitions as read-write before changes (root)</string>
     <string name="search_settings">Search settings</string>
     <string name="cut">Cut</string>
+    <string name="reverse_sort">Reverse order</string>
+    <string name="reverse_sort_summary">Sort from Z to A or largest first</string>
 </resources>

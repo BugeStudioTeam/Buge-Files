@@ -226,4 +226,6 @@
     <string name="auto_remount_summary">Systempartitionen vor Änderungen als beschreibbar neu einhängen (Root)</string>
     <string name="search_settings">Einstellungen durchsuchen</string>
     <string name="cut">Ausschneiden</string>
+    <string name="reverse_sort">Umgekehrte Reihenfolge</string>
+    <string name="reverse_sort_summary">Von Z nach A oder vom größten zuerst</string>
 </resources>

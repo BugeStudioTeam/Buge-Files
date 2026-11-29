@@ -226,4 +226,6 @@
     <string name="auto_remount_summary">إعادة تحميل أقسام النظام للقراءة والكتابة قبل التعديل (root)</string>
     <string name="search_settings">البحث في الإعدادات</string>
     <string name="cut">قص</string>
+    <string name="reverse_sort">ترتيب عكسي</string>
+    <string name="reverse_sort_summary">الفرز من ي إلى أ أو من الأكبر إلى الأصغر</string>
 </resources>
