@@ -7,6 +7,8 @@ package com.buge.files
 
 import android.app.Activity
 import android.content.Context
+import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.SystemClock
 import android.widget.Toast
@@ -1054,6 +1056,7 @@ private fun FileGlyph(icon: ImageVector, folder: Boolean, size: Dp = 30.dp, entr
     val context = LocalContext.current
     var apkIcon by remember(entry?.uri) { mutableStateOf<android.graphics.Bitmap?>(null) }
     var packageIcon by remember(entry?.uri) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var audioArt by remember(entry?.uri, versionKey) { mutableStateOf<android.graphics.Bitmap?>(null) }
     var thumbnailFailed by remember(entry?.uri, versionKey) { mutableStateOf(false) }
     LaunchedEffect(entry?.uri) {
         if (entry?.isApkPackage() == true) {
@@ -1061,11 +1064,16 @@ private fun FileGlyph(icon: ImageVector, folder: Boolean, size: Dp = 30.dp, entr
         } else if (entry?.isDirectory == true) {
             packageIcon = loadPackageFolderIcon(context, entry)
         }
+        if (showThumbnails && entry?.isAudioFile() == true) {
+            audioArt = loadAudioArtwork(context, entry, thumbnailFile)
+        }
     }
     val thumbnail = entry?.takeIf { showThumbnails && !it.isDirectory && (it.isImageFile() || it.isVideoFile()) }?.let { thumbnailFile }
     Surface(color = if (folder) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.tertiaryContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.size(size + 16.dp)) {
         Box(contentAlignment = Alignment.Center) {
-            if (thumbnail != null && !thumbnailFailed) {
+            if (audioArt != null) {
+                androidx.compose.foundation.Image(bitmap = audioArt!!.asImageBitmap(), contentDescription = entry?.name, modifier = Modifier.size(size + 16.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
+            } else if (thumbnail != null && !thumbnailFailed) {
                 AsyncImage(
                     model = thumbnail,
                     contentDescription = entry?.name,
@@ -1094,6 +1102,18 @@ private fun loadPackageFolderIcon(context: Context, entry: FileEntry): android.g
     if (!name.contains('.') || !name.matches(Regex("[A-Za-z0-9_.]+"))) return null
     return runCatching { context.packageManager.getApplicationIcon(name).toBitmap(96, 96) }.getOrNull()
 }
+
+private fun loadAudioArtwork(context: Context, entry: FileEntry, file: File?): android.graphics.Bitmap? = runCatching {
+    val retriever = MediaMetadataRetriever()
+    try {
+        val path = file?.absolutePath ?: entry.uri.path
+        if (path != null) retriever.setDataSource(path) else retriever.setDataSource(context, entry.uri)
+        val bytes = retriever.embeddedPicture
+        bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+    } finally {
+        runCatching { retriever.release() }
+    }
+}.getOrNull()
 
 @Composable
 private fun RecentsScreen(modifier: Modifier, language: AppLanguage, items: List<FileEntry>, compact: Boolean, onOpen: (FileEntry) -> Unit, onInfo: (FileEntry) -> Unit) {

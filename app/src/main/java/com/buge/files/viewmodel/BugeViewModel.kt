@@ -943,14 +943,14 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun thumbnailSource(entry: FileEntry): File? {
         if (entry.isDirectory) return null
-        if (!entry.isImageFile() && !entry.isVideoFile()) return null
+        if (!entry.isImageFile() && !entry.isVideoFile() && !entry.isAudioFile()) return null
         if (needsMaterialize(entry)) return thumbnailCache[entry.uri.toString()]
         return entry.uri.path?.let(::File)
     }
 
     fun loadThumbnail(entry: FileEntry) {
         if (entry.isDirectory) return
-        if (!entry.isImageFile() && !entry.isVideoFile()) return
+        if (!entry.isImageFile() && !entry.isVideoFile() && !entry.isAudioFile()) return
         if (!needsMaterialize(entry)) return
         val key = entry.uri.toString()
         if (thumbnailCache.containsKey(key)) return
