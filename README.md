@@ -8,7 +8,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/title.svg"/>
-    <img src="assets/readme/light/title.svg" alt="Buge Files" width="520"/>
+    <img src="assets/readme/light/title.svg" alt="Buge Files" width="300"/>
   </picture>
 </p>
 
