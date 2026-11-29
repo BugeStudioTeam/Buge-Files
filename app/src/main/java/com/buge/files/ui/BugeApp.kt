@@ -6,6 +6,7 @@
 package com.buge.files
 
 import android.app.Activity
+import android.content.Context
 import android.net.Uri
 import android.os.SystemClock
 import android.widget.Toast
@@ -213,6 +214,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import java.io.File
@@ -1041,9 +1043,14 @@ private fun FileGridItem(entry: FileEntry, language: AppLanguage, selected: Bool
 private fun FileGlyph(icon: ImageVector, folder: Boolean, size: Dp = 30.dp, entry: FileEntry? = null, showThumbnails: Boolean = false, thumbnailFile: File? = null, versionKey: Int = 0) {
     val context = LocalContext.current
     var apkIcon by remember(entry?.uri) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var packageIcon by remember(entry?.uri) { mutableStateOf<android.graphics.Bitmap?>(null) }
     var thumbnailFailed by remember(entry?.uri, versionKey) { mutableStateOf(false) }
     LaunchedEffect(entry?.uri) {
-        if (entry?.isApkPackage() == true) apkIcon = ApkRepository(context).loadIcon(entry)
+        if (entry?.isApkPackage() == true) {
+            apkIcon = ApkRepository(context).loadIcon(entry)
+        } else if (entry?.isDirectory == true) {
+            packageIcon = loadPackageFolderIcon(context, entry)
+        }
     }
     val thumbnail = entry?.takeIf { showThumbnails && !it.isDirectory && (it.isImageFile() || it.isVideoFile()) }?.let { thumbnailFile }
     Surface(color = if (folder) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.tertiaryContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.size(size + 16.dp)) {
@@ -1056,6 +1063,8 @@ private fun FileGlyph(icon: ImageVector, folder: Boolean, size: Dp = 30.dp, entr
                     modifier = Modifier.size(size + 16.dp).clip(RoundedCornerShape(12.dp)),
                     onError = { thumbnailFailed = true }
                 )
+            } else if (packageIcon != null) {
+                androidx.compose.foundation.Image(bitmap = packageIcon!!.asImageBitmap(), contentDescription = null, modifier = Modifier.size(size), contentScale = ContentScale.Fit)
             } else if (apkIcon != null) {
                 androidx.compose.foundation.Image(bitmap = apkIcon!!.asImageBitmap(), contentDescription = null, modifier = Modifier.size(size), contentScale = ContentScale.Fit)
             } else {
@@ -1063,6 +1072,17 @@ private fun FileGlyph(icon: ImageVector, folder: Boolean, size: Dp = 30.dp, entr
             }
         }
     }
+}
+
+private fun loadPackageFolderIcon(context: Context, entry: FileEntry): android.graphics.Bitmap? {
+    val path = entry.uri.path ?: return null
+    val parent = path.substringBeforeLast('/', "")
+    val isPackageFolder = parent.contains("/Android/data") || parent.contains("/Android/obb") ||
+        parent.contains("/Android/media") || parent.startsWith("/data/data") || parent.startsWith("/data/user")
+    if (!isPackageFolder) return null
+    val name = entry.name
+    if (!name.contains('.') || !name.matches(Regex("[A-Za-z0-9_.]+"))) return null
+    return runCatching { context.packageManager.getApplicationIcon(name).toBitmap(96, 96) }.getOrNull()
 }
 
 @Composable
