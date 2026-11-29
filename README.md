@@ -1,9 +1,15 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/BugeStudioTeam/Buge-Files/refs/heads/main/images/icons/icon.png" alt="Buge Files Icon" width="120"/>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/icon.svg"/>
+    <img src="assets/readme/light/icon.svg" alt="Buge Files Icon" width="150"/>
+  </picture>
 </p>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/BugeStudioTeam/Buge-Files/refs/heads/main/images/README/title.svg" alt="Buge Files" width="300"/>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/title.svg"/>
+    <img src="assets/readme/light/title.svg" alt="Buge Files" width="520"/>
+  </picture>
 </p>
 
 <p align="center">
@@ -19,12 +25,12 @@
 
 ## Screenshots
 
-<div style="overflow-x: auto; white-space: nowrap; padding: 10px 0;">
+<div align="center">
 
-<img src="https://raw.githubusercontent.com/BugeStudioTeam/Buge-Files/refs/heads/main/images/README/screenshots/1.png" width="260" style="display: inline-block; margin-right: 12px;" />
-  <img src="https://raw.githubusercontent.com/BugeStudioTeam/Buge-Files/refs/heads/main/images/README/screenshots/2.png" width="260" style="display: inline-block; margin-right: 12px;" />
-  <img src="https://raw.githubusercontent.com/BugeStudioTeam/Buge-Files/refs/heads/main/images/README/screenshots/3.png" width="260" style="display: inline-block; margin-right: 12px;" />
- 
+<img src="assets/readme/screenshots/1.png" alt="Buge Files screenshot 1" width="30%">
+<img src="assets/readme/screenshots/2.png" alt="Buge Files screenshot 2" width="30%">
+<img src="assets/readme/screenshots/3.png" alt="Buge Files screenshot 3" width="30%">
+
 </div>
 
 ---
@@ -81,12 +87,41 @@
 
 ## Installation
 
-[<img src="https://raw.githubusercontent.com/BugeStudioTeam/Buge-Files/refs/heads/main/images/README/Release/get-it-on-github.svg"
-    alt="Get it on GitHub"
-    height="80">](https://github.com/BugeStudioTeam/Buge-Files/releases)
-[<img src="https://raw.githubusercontent.com/BugeStudioTeam/Buge-Files/refs/heads/main/images/README/Release/get-it-on-telegram.svg"
- alt="Get it on Telegram"
- height="80">](https://t.me/bugestudio)
+[![Get it on GitHub](assets/readme/release/get-it-on-github.svg)](https://github.com/BugeStudioTeam/Buge-Files/releases) [![Get it on Telegram](assets/readme/release/get-it-on-telegram.svg)](https://t.me/bugestudio) [![Get it on F-Droid](assets/readme/release/get-it-on-fdroid.svg)](https://f-droid.org/packages/com.buge.files/)
+
+---
+
+## Build
+
+### Requirements
+
+- JDK 17
+- Android NDK (optional, only few versions need it)
+- Android SDK
+
+### Build command
+
+```bash
+# Linux
+./gradlew assembleRelease # build release apk
+./gradlew assembleDebug # build debug apk
+
+# Windows
+gradlew.bat assembleRelease # build debug apk
+gradlew.bat assembleDebug # build debug apk
+```
+
+### Signature
+
+Create file: `/keystore.properties`
+```bash
+storeFile=keystore.jks
+storePassword=your_store_password
+keyAlias=your_key_alias
+keyPassword=your_key_password
+```
+
+Generate your own `keystore.jks` and place it at `/app/keystore.jks`
 
 ---
 
@@ -99,6 +134,22 @@
    <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=BugeStudioTeam/Buge-Files&type=date&legend=top-left&sealed_token=eUhhIDMtzo84WGxIis4Eu702prjjYEt9SdUtnY5PV1v6RoMWW9fvR5ROcR1eiKO_sqDgKpngiIY6FbCkevTi4Hp8ntCIHWEf_MHB9XkHwXrUt-ESAI9DFQ" />
  </picture>
 </a>
+
+---
+
+## Support
+
+If you find Buge Files useful, consider supporting the project.<br>
+Your support helps keep development going!
+
+<p align="center">
+  <a href="https://bugestudio.website/support/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="assets/readme/dark/support.svg"/>
+      <img src="assets/readme/light/support.svg" alt="Support Us"/>
+    </picture>
+  </a>
+</p>
 
 ---
 
