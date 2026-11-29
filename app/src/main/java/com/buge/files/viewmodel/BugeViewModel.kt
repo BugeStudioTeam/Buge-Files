@@ -747,6 +747,13 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         return true
     }
 
+    fun deleteFromStorage(entry: FileEntry) = viewModelScope.launch {
+        val result = if (SmbUri.isSmb(entry.uri)) smbRepository.delete(listOf(entry)) else fileRepository.delete(listOf(entry))
+        showMessage(result.message)
+        refresh()
+        refreshStorage()
+    }
+
     fun deleteSelected() = delete(selectedEntries())
     fun delete(entries: List<FileEntry>) = viewModelScope.launch {
         val smbEntries = entries.filter { SmbUri.isSmb(it.uri) }

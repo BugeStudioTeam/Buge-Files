@@ -462,7 +462,10 @@ fun BugeApp(
                                 loading = viewModel.isStorageLoading, onRequestFolder = onRequestFolder,
                                 onRefresh = viewModel::refreshStorage,
                                 onOpenFile = { if (pickOnly) onOpenFile(it) else viewModel.openEntry(it, onOpenFile) },
-                                onInfo = viewModel::showInfo
+                                onInfo = viewModel::showInfo,
+                                onDeleteFile = viewModel::deleteFromStorage,
+                                roots = roots,
+                                onSelectRoot = { location -> viewModel.selectRoot(location, reportFailure = true); viewModel.refreshStorage() }
                             )
                             AppDestination.SETTINGS -> SettingsScreen(
                                 modifier = Modifier.padding(padding), language = language, settings = settings,
@@ -1198,8 +1201,22 @@ private fun StorageScreen(
     onRequestFolder: () -> Unit,
     onRefresh: () -> Unit,
     onOpenFile: (FileEntry) -> Unit,
-    onInfo: (FileEntry) -> Unit
+    onInfo: (FileEntry) -> Unit,
+    onDeleteFile: (FileEntry) -> Unit,
+    roots: List<RootLocation>,
+    onSelectRoot: (RootLocation) -> Unit
 ) {
+    var driveMenuExpanded by remember { mutableStateOf(false) }
+    var pendingDelete by remember { mutableStateOf<FileEntry?>(null) }
+    pendingDelete?.let { entry ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text(entry.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+            text = { Text("Remove this file?") },
+            confirmButton = { TextButton(onClick = { pendingDelete = null; onDeleteFile(entry) }) { Text(language.t("delete"), color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text(language.t("cancel")) } }
+        )
+    }
     if (root == null) { EmptyLocationScreen(modifier, language, onRequestFolder); return }
     val categories = listOf(
         StorageCategory(language.t("documents"), data.documents, data.documentFiles, Color(0xFF7C4DFF), Icons.Outlined.Description),
@@ -1214,7 +1231,22 @@ private fun StorageScreen(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(language.t("storage"), style = MaterialTheme.typography.headlineLarge)
-                    Text(root.label, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Box {
+                        OutlinedButton(onClick = { driveMenuExpanded = true }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
+                            Icon(Icons.Outlined.Storage, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(root.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        DropdownMenu(expanded = driveMenuExpanded, onDismissRequest = { driveMenuExpanded = false }) {
+                            roots.forEach { location ->
+                                DropdownMenuItem(
+                                    text = { Text(location.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    leadingIcon = { Icon(if (location.uri == root.uri) Icons.Outlined.Storage else Icons.Outlined.Folder, null) },
+                                    onClick = { driveMenuExpanded = false; onSelectRoot(location) }
+                                )
+                            }
+                        }
+                    }
                 }
                 IconButton(onClick = onRefresh) { Icon(Icons.Outlined.Refresh, null) }
             }
@@ -1250,7 +1282,7 @@ private fun StorageScreen(
             item {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     data.largestFiles.forEachIndexed { index, entry ->
-                        LargestFileRow(entry, language, onOpenFile, onInfo, groupItemShape(index, data.largestFiles.size))
+                        LargestFileRow(entry, language, onOpenFile, onInfo, groupItemShape(index, data.largestFiles.size)) { pendingDelete = entry }
                     }
                 }
             }
@@ -1308,7 +1340,11 @@ private fun StorageRing(categories: List<StorageCategory>, total: Long, modifier
         categories.filter { it.value > 0L }.forEach { category ->
             val sweep = category.value.toFloat() / total.toFloat() * 360f * progress
             if (sweep <= minimumGap) {
-                drawArc(category.color, start, sweep, false, topLeft, arcSize, style = Stroke(stroke, cap = StrokeCap.Butt))
+                val angleRad = Math.toRadians((start + sweep / 2f).toDouble())
+                val dotRadius = minOf(stroke / 2f, (radius * (sweep * Math.PI.toFloat() / 180f)) / 2f).coerceAtLeast(1f)
+                val centerX = size.width / 2f + radius * kotlin.math.cos(angleRad).toFloat()
+                val centerY = size.height / 2f + radius * kotlin.math.sin(angleRad).toFloat()
+                drawCircle(category.color, dotRadius, Offset(centerX, centerY))
             } else {
                 val gap = (sweep * 0.15f).coerceIn(minimumGap, 12f)
                 drawArc(category.color, start + gap / 2f, (sweep - gap).coerceAtLeast(0f), false, topLeft, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
@@ -1363,7 +1399,7 @@ private fun StorageCategoriesCard(categories: List<StorageCategory>, total: Long
 }
 
 @Composable
-private fun LargestFileRow(entry: FileEntry, language: AppLanguage, onOpen: (FileEntry) -> Unit, onInfo: (FileEntry) -> Unit, shape: RoundedCornerShape) {
+private fun LargestFileRow(entry: FileEntry, language: AppLanguage, onOpen: (FileEntry) -> Unit, onInfo: (FileEntry) -> Unit, shape: RoundedCornerShape, onDelete: () -> Unit) {
     Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().clip(shape).clickable { onOpen(entry) }) {
         Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             FileGlyph(iconFor(entry), false, 22.dp, entry = entry)
@@ -1374,6 +1410,7 @@ private fun LargestFileRow(entry: FileEntry, language: AppLanguage, onOpen: (Fil
             }
             Text(formatBytes(entry.size), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 8.dp))
             IconButton(onClick = { onInfo(entry) }) { Icon(Icons.Outlined.Info, null) }
+            IconButton(onClick = onDelete) { Icon(Icons.Outlined.DeleteOutline, null, tint = MaterialTheme.colorScheme.error) }
         }
     }
 }
