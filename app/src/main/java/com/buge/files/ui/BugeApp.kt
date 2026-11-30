@@ -221,7 +221,7 @@ import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.ImageLoader
 import coil.compose.AsyncImage
-import coil.video.VideoFrameDecoder
+import coil.decode.VideoFrameDecoder
 import java.io.File
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.delay
@@ -844,12 +844,18 @@ private fun BrowseScreen(
         }
         detectDragGestures(
             onDragStart = { offset ->
-                val index = gridState.layoutInfo.visibleItemsInfo.firstOrNull { offset.y.toInt() in it.offset until it.offset + it.size }?.index ?: -1
+                val index = gridState.layoutInfo.visibleItemsInfo.firstOrNull {
+                    val px = offset.x.toInt(); val py = offset.y.toInt()
+                    px >= it.offset.x && px < it.offset.x + it.size.width && py >= it.offset.y && py < it.offset.y + it.size.height
+                }?.index ?: -1
                 anchor = index
                 selectRange(index)
             },
             onDrag = { change, _ ->
-                val index = gridState.layoutInfo.visibleItemsInfo.firstOrNull { change.position.y.toInt() in it.offset until it.offset + it.size }?.index
+                val index = gridState.layoutInfo.visibleItemsInfo.firstOrNull {
+                    val px = change.position.x.toInt(); val py = change.position.y.toInt()
+                    px >= it.offset.x && px < it.offset.x + it.size.width && py >= it.offset.y && py < it.offset.y + it.size.height
+                }?.index
                 if (index != null) {
                     selectRange(index)
                     change.consume()
