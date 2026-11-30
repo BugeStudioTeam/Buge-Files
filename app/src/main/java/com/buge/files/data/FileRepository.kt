@@ -80,13 +80,31 @@ class FileRepository(
     private fun runElevated(command: String): String? =
         runShell(command)?.takeIf { it.exitCode == 0 }?.output
 
+    @Volatile private var rootMountMaster: Boolean? = null
+
+    fun resetRootCache() { rootMountMaster = null }
+
+    private fun supportsMountMaster(executable: String, baseArgs: List<String>): Boolean {
+        rootMountMaster?.let { return it }
+        val supported = runCatching {
+            val process = ProcessBuilder(listOf(executable) + baseArgs + listOf("-mm", "-c", "id")).redirectErrorStream(true).start()
+            val output = process.inputStream.bufferedReader().use { it.readText() }
+            process.waitFor() == 0 && output.contains("uid=0")
+        }.getOrDefault(false)
+        rootMountMaster = supported
+        return supported
+    }
+
     private fun runRootResult(command: String): ShellResult? = runCatching {
         val parts = rootCommand().trim().split(Regex("\\s+")).filter { it.isNotBlank() }.ifEmpty { listOf("su") }
         val name = parts.first()
         val executable = if (name.contains('/')) name else listOf(
             "/system/bin/su", "/system/xbin/su", "/sbin/su", "/su/bin/su", "/vendor/bin/su"
         ).firstOrNull { File(it).exists() } ?: name
-        val process = ProcessBuilder(listOf(executable) + parts.drop(1) + listOf("-c", command)).redirectErrorStream(true).start()
+        val baseArgs = parts.drop(1)
+        val useMountMaster = baseArgs.none { it == "-mm" || it == "--mount-master" } && supportsMountMaster(executable, baseArgs)
+        val args = baseArgs + (if (useMountMaster) listOf("-mm") else emptyList()) + listOf("-c", command)
+        val process = ProcessBuilder(listOf(executable) + args).redirectErrorStream(true).start()
         val output = process.inputStream.bufferedReader().use { it.readText() }
         ShellResult(process.waitFor(), output)
     }.getOrNull()
