@@ -219,7 +219,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.window.DialogProperties
-import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.ImageLoader
 import coil.compose.AsyncImage
@@ -1204,19 +1203,12 @@ private fun FileGlyph(icon: ImageVector, folder: Boolean, size: Dp = 30.dp, entr
                 Icon(icon, null, modifier = Modifier.size(size), tint = if (folder) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onTertiaryContainer)
             }
             if (packageIcon != null) {
-                val badgeSize = (size * 0.6f) + 8.dp
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    modifier = Modifier.align(Alignment.BottomEnd).size(badgeSize)
-                ) {
-                    androidx.compose.foundation.Image(
-                        bitmap = packageIcon!!.asImageBitmap(),
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxSize().padding(2.dp).clip(RoundedCornerShape(4.dp)),
-                        contentScale = ContentScale.Fit
-                    )
-                }
+                androidx.compose.foundation.Image(
+                    bitmap = packageIcon!!.asImageBitmap(),
+                    contentDescription = null,
+                    modifier = Modifier.align(Alignment.BottomEnd).size(19.dp),
+                    contentScale = ContentScale.Fit
+                )
             }
         }
     }
@@ -1234,7 +1226,8 @@ private object PackageIconCache {
                 packageName,
                 android.content.pm.PackageManager.MATCH_UNINSTALLED_PACKAGES or android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS
             )
-            val iconLoader = loader ?: AppIconLoader(96, true, context.applicationContext).also { loader = it }
+            val iconSize = (19 * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
+            val iconLoader = loader ?: AppIconLoader(iconSize, true, context.applicationContext).also { loader = it }
             iconLoader.loadIcon(info)
         }.getOrNull()
         cache[packageName] = result
@@ -1242,15 +1235,15 @@ private object PackageIconCache {
     }
 }
 
+private const val PACKAGE_NAME_COMPONENT_PATTERN = "[A-Za-z][0-9A-Z_a-z]*"
+private const val BASE64_URL_SAFE_CHARACTER_CLASS = "[0-9A-Za-z\\-_]"
+private const val BASE64_URL_SAFE_PATTERN = "(?:$BASE64_URL_SAFE_CHARACTER_CLASS{4})*(?:$BASE64_URL_SAFE_CHARACTER_CLASS{3}=|$BASE64_URL_SAFE_CHARACTER_CLASS{2}==)?"
+private val APP_DIRECTORY_REGEX = Regex("($PACKAGE_NAME_COMPONENT_PATTERN(?:\\.$PACKAGE_NAME_COMPONENT_PATTERN)+)(?:-$BASE64_URL_SAFE_PATTERN)?")
+
 private fun loadPackageFolderIcon(context: Context, entry: FileEntry): android.graphics.Bitmap? {
-    val path = entry.uri.path ?: return null
-    val parent = path.substringBeforeLast('/', "")
-    val isPackageFolder = parent.contains("/Android/data") || parent.contains("/Android/obb") ||
-        parent.contains("/Android/media") || parent.startsWith("/data/data") || parent.startsWith("/data/user")
-    if (!isPackageFolder) return null
-    val name = entry.name
-    if (!name.contains('.') || !name.matches(Regex("[A-Za-z0-9_.-]+"))) return null
-    return PackageIconCache.load(context, name)
+    if (!entry.isDirectory) return null
+    val packageName = APP_DIRECTORY_REGEX.matchEntire(entry.name)?.groupValues?.get(1) ?: return null
+    return PackageIconCache.load(context, packageName)
 }
 
 private fun loadAudioArtwork(context: Context, entry: FileEntry, file: File?): android.graphics.Bitmap? = runCatching {
