@@ -224,9 +224,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.ImageLoader
 import coil.compose.AsyncImage
 import coil.decode.VideoFrameDecoder
+import me.zhanghai.android.appiconloader.AppIconLoader
 import java.io.File
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
@@ -809,7 +812,29 @@ private fun BrowseScreen(
             while (true) {
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 val anchor = listState.layoutInfo.visibleItemsInfo.firstOrNull { down.position.y.toInt() in it.offset until it.offset + it.size }?.index ?: -1
+                val anchorSelected = anchor in entries.indices && isSelected(entries[anchor])
+                val desired = !anchorSelected
+                val initialStates = mutableMapOf<Int, Boolean>()
+                var paintedRange: IntRange? = null
                 var selecting = false
+                fun paintRange(index: Int) {
+                    val start = minOf(anchor, index)
+                    val end = maxOf(anchor, index)
+                    paintedRange?.let { previous ->
+                        for (i in previous) {
+                            if (i !in start..end && i in entries.indices) {
+                                val initial = initialStates[i] ?: isSelected(entries[i])
+                                if (isSelected(entries[i]) != initial) onToggleSelection(entries[i])
+                            }
+                        }
+                    }
+                    for (i in start..end) {
+                        if (i !in entries.indices) continue
+                        if (!initialStates.containsKey(i)) initialStates[i] = isSelected(entries[i])
+                        if (isSelected(entries[i]) != desired) onToggleSelection(entries[i])
+                    }
+                    paintedRange = start..end
+                }
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
@@ -819,13 +844,7 @@ private fun BrowseScreen(
                     }
                     if (selecting) {
                         val index = listState.layoutInfo.visibleItemsInfo.firstOrNull { change.position.y.toInt() in it.offset until it.offset + it.size }?.index
-                        if (index != null) {
-                            val start = minOf(anchor, index)
-                            val end = maxOf(anchor, index)
-                            for (i in start..end) {
-                                if (i in entries.indices && !isSelected(entries[i])) onToggleSelection(entries[i])
-                            }
-                        }
+                        if (index != null) paintRange(index)
                         change.consume()
                     }
                 }
@@ -841,7 +860,29 @@ private fun BrowseScreen(
                     px >= it.offset.x && px < it.offset.x + it.size.width && py >= it.offset.y && py < it.offset.y + it.size.height
                 }?.index
                 val anchor = indexAt(down.position) ?: -1
+                val anchorSelected = anchor in entries.indices && isSelected(entries[anchor])
+                val desired = !anchorSelected
+                val initialStates = mutableMapOf<Int, Boolean>()
+                var paintedRange: IntRange? = null
                 var selecting = false
+                fun paintRange(index: Int) {
+                    val start = minOf(anchor, index)
+                    val end = maxOf(anchor, index)
+                    paintedRange?.let { previous ->
+                        for (i in previous) {
+                            if (i !in start..end && i in entries.indices) {
+                                val initial = initialStates[i] ?: isSelected(entries[i])
+                                if (isSelected(entries[i]) != initial) onToggleSelection(entries[i])
+                            }
+                        }
+                    }
+                    for (i in start..end) {
+                        if (i !in entries.indices) continue
+                        if (!initialStates.containsKey(i)) initialStates[i] = isSelected(entries[i])
+                        if (isSelected(entries[i]) != desired) onToggleSelection(entries[i])
+                    }
+                    paintedRange = start..end
+                }
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
@@ -851,13 +892,7 @@ private fun BrowseScreen(
                     }
                     if (selecting) {
                         val index = indexAt(change.position)
-                        if (index != null) {
-                            val start = minOf(anchor, index)
-                            val end = maxOf(anchor, index)
-                            for (i in start..end) {
-                                if (i in entries.indices && !isSelected(entries[i])) onToggleSelection(entries[i])
-                            }
-                        }
+                        if (index != null) paintRange(index)
                         change.consume()
                     }
                 }
@@ -1143,7 +1178,7 @@ private fun FileGlyph(icon: ImageVector, folder: Boolean, size: Dp = 30.dp, entr
         if (entry?.isApkPackage() == true) {
             apkIcon = ApkRepository(context).loadIcon(entry)
         } else if (entry?.isDirectory == true) {
-            packageIcon = loadPackageFolderIcon(context, entry)
+            packageIcon = withContext(Dispatchers.IO) { loadPackageFolderIcon(context, entry) }
         }
         if (showThumbnails && entry?.isAudioFile() == true) {
             audioArt = loadAudioArtwork(context, entry, thumbnailFile)
@@ -1187,6 +1222,26 @@ private fun FileGlyph(icon: ImageVector, folder: Boolean, size: Dp = 30.dp, entr
     }
 }
 
+private object PackageIconCache {
+    @Volatile private var loader: AppIconLoader? = null
+    private val cache = mutableMapOf<String, android.graphics.Bitmap?>()
+
+    fun load(context: Context, packageName: String): android.graphics.Bitmap? = synchronized(this) {
+        if (cache.containsKey(packageName)) return@synchronized cache[packageName]
+        val result = runCatching {
+            val manager = context.packageManager
+            val info = manager.getApplicationInfo(
+                packageName,
+                android.content.pm.PackageManager.MATCH_UNINSTALLED_PACKAGES or android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS
+            )
+            val iconLoader = loader ?: AppIconLoader(96, true, context.applicationContext).also { loader = it }
+            iconLoader.loadIcon(info).toBitmap(128, 128)
+        }.getOrNull()
+        cache[packageName] = result
+        result
+    }
+}
+
 private fun loadPackageFolderIcon(context: Context, entry: FileEntry): android.graphics.Bitmap? {
     val path = entry.uri.path ?: return null
     val parent = path.substringBeforeLast('/', "")
@@ -1195,13 +1250,7 @@ private fun loadPackageFolderIcon(context: Context, entry: FileEntry): android.g
     if (!isPackageFolder) return null
     val name = entry.name
     if (!name.contains('.') || !name.matches(Regex("[A-Za-z0-9_.-]+"))) return null
-    return runCatching {
-        val manager = context.packageManager
-        val drawable = runCatching { manager.getApplicationIcon(name) }.getOrElse {
-            manager.getApplicationIcon(manager.getApplicationInfo(name, android.content.pm.PackageManager.MATCH_UNINSTALLED_PACKAGES or android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS))
-        }
-        drawable.toBitmap(128, 128)
-    }.getOrNull()
+    return PackageIconCache.load(context, name)
 }
 
 private fun loadAudioArtwork(context: Context, entry: FileEntry, file: File?): android.graphics.Bitmap? = runCatching {

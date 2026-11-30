@@ -105,5 +105,6 @@ dependencies {
     implementation(libs.shizuku.provider)
     implementation(libs.smbj)
     implementation(libs.androidx.security.crypto)
+    implementation(libs.appiconloader)
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
