@@ -814,7 +814,7 @@ private fun BrowseScreen(
                     val event = awaitPointerEvent(PointerEventPass.Initial)
                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
                     if (!change.pressed) break
-                    if (!selecting && anchor >= 0 && selectionActiveNow.value && change.position.getDistance(down.position) > viewConfiguration.touchSlop) {
+                    if (!selecting && anchor >= 0 && selectionActiveNow.value && (change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
                         selecting = true
                     }
                     if (selecting) {
@@ -846,7 +846,7 @@ private fun BrowseScreen(
                     val event = awaitPointerEvent(PointerEventPass.Initial)
                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
                     if (!change.pressed) break
-                    if (!selecting && anchor >= 0 && selectionActiveNow.value && change.position.getDistance(down.position) > viewConfiguration.touchSlop) {
+                    if (!selecting && anchor >= 0 && selectionActiveNow.value && (change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
                         selecting = true
                     }
                     if (selecting) {
