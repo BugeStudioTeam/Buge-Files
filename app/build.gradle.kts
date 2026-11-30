@@ -100,6 +100,7 @@ dependencies {
     implementation(libs.androidx.documentfile)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.coil.compose)
+    implementation(libs.coil.video)
     implementation(libs.shizuku.api)
     implementation(libs.shizuku.provider)
     implementation(libs.smbj)

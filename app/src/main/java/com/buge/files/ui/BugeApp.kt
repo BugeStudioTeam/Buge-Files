@@ -32,6 +32,7 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldState
@@ -218,7 +219,9 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.ImageLoader
 import coil.compose.AsyncImage
+import coil.video.VideoFrameDecoder
 import java.io.File
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.delay
@@ -798,6 +801,64 @@ private fun BrowseScreen(
     }
     LaunchedEffect(pathKey) { onFabVisibilityChange(true) }
     val gridState = rememberLazyGridState()
+    val listDragSelectModifier = Modifier.pointerInput(selectionActive, entries) {
+        if (!selectionActive) return@pointerInput
+        var anchor = -1
+        fun selectRange(index: Int) {
+            if (index !in entries.indices) return
+            if (anchor == -1) anchor = index
+            val start = minOf(anchor, index)
+            val end = maxOf(anchor, index)
+            for (i in start..end) {
+                if (i in entries.indices && !isSelected(entries[i])) onToggleSelection(entries[i])
+            }
+        }
+        detectDragGestures(
+            onDragStart = { offset ->
+                val index = listState.layoutInfo.visibleItemsInfo.firstOrNull { offset.y.toInt() in it.offset until it.offset + it.size }?.index ?: -1
+                anchor = index
+                selectRange(index)
+            },
+            onDrag = { change, _ ->
+                val index = listState.layoutInfo.visibleItemsInfo.firstOrNull { change.position.y.toInt() in it.offset until it.offset + it.size }?.index
+                if (index != null) {
+                    selectRange(index)
+                    change.consume()
+                }
+            },
+            onDragEnd = { anchor = -1 },
+            onDragCancel = { anchor = -1 }
+        )
+    }
+    val gridDragSelectModifier = Modifier.pointerInput(selectionActive, entries) {
+        if (!selectionActive) return@pointerInput
+        var anchor = -1
+        fun selectRange(index: Int) {
+            if (index !in entries.indices) return
+            if (anchor == -1) anchor = index
+            val start = minOf(anchor, index)
+            val end = maxOf(anchor, index)
+            for (i in start..end) {
+                if (i in entries.indices && !isSelected(entries[i])) onToggleSelection(entries[i])
+            }
+        }
+        detectDragGestures(
+            onDragStart = { offset ->
+                val index = gridState.layoutInfo.visibleItemsInfo.firstOrNull { offset.y.toInt() in it.offset until it.offset + it.size }?.index ?: -1
+                anchor = index
+                selectRange(index)
+            },
+            onDrag = { change, _ ->
+                val index = gridState.layoutInfo.visibleItemsInfo.firstOrNull { change.position.y.toInt() in it.offset until it.offset + it.size }?.index
+                if (index != null) {
+                    selectRange(index)
+                    change.consume()
+                }
+            },
+            onDragEnd = { anchor = -1 },
+            onDragCancel = { anchor = -1 }
+        )
+    }
     LaunchedEffect(listState, gridState, viewMode) {
         var previous = -1
         snapshotFlow {
@@ -951,7 +1012,7 @@ private fun BrowseScreen(
             if (entries.isEmpty() && !isLoading) EmptyFolder(language, searchActive)
             if (viewMode == ViewMode.LIST) {
                 PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = onPullRefresh, modifier = Modifier.weight(1f)) {
-                    LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyColumn(state = listState, modifier = Modifier.fillMaxSize().then(listDragSelectModifier), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(entries, key = { it.uri.toString() }) { entry ->
                             FileListItem(entry, language, compact, isSelected(entry), selectionActive, openDirectoryAndSavePosition, onOpenFile, onToggleSelection, onInfo, showThumbnails = showThumbnails, thumbnailSource = viewModel::thumbnailSource, onNeedThumbnail = viewModel::loadThumbnail, thumbnailVersion = viewModel.thumbnailVersion)
                         }
@@ -959,7 +1020,7 @@ private fun BrowseScreen(
                 }
             } else {
                 PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = onPullRefresh, modifier = Modifier.weight(1f)) {
-                    LazyVerticalGrid(state = gridState, columns = GridCells.Adaptive(145.dp), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
+                    LazyVerticalGrid(state = gridState, columns = GridCells.Adaptive(145.dp), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize().then(gridDragSelectModifier)) {
                         items(entries, key = { it.uri.toString() }) { entry ->
                             FileGridItem(entry, language, isSelected(entry), selectionActive, openDirectoryAndSavePosition, onOpenFile, onToggleSelection, onInfo, showThumbnails = showThumbnails, thumbnailSource = viewModel::thumbnailSource, onNeedThumbnail = viewModel::loadThumbnail, thumbnailVersion = viewModel.thumbnailVersion)
                         }
@@ -1054,9 +1115,21 @@ private fun FileGridItem(entry: FileEntry, language: AppLanguage, selected: Bool
     }
 }
 
+private object ThumbnailLoader {
+    @Volatile private var instance: ImageLoader? = null
+
+    fun get(context: Context): ImageLoader = instance ?: synchronized(this) {
+        instance ?: ImageLoader.Builder(context.applicationContext)
+            .components { add(VideoFrameDecoder.Factory()) }
+            .build()
+            .also { instance = it }
+    }
+}
+
 @Composable
 private fun FileGlyph(icon: ImageVector, folder: Boolean, size: Dp = 30.dp, entry: FileEntry? = null, showThumbnails: Boolean = false, thumbnailFile: File? = null, versionKey: Int = 0) {
     val context = LocalContext.current
+    val thumbnailLoader = remember(context) { ThumbnailLoader.get(context) }
     var apkIcon by remember(entry?.uri) { mutableStateOf<android.graphics.Bitmap?>(null) }
     var packageIcon by remember(entry?.uri) { mutableStateOf<android.graphics.Bitmap?>(null) }
     var audioArt by remember(entry?.uri, versionKey) { mutableStateOf<android.graphics.Bitmap?>(null) }
@@ -1079,15 +1152,16 @@ private fun FileGlyph(icon: ImageVector, folder: Boolean, size: Dp = 30.dp, entr
             } else if (thumbnail != null && !thumbnailFailed) {
                 AsyncImage(
                     model = thumbnail,
+                    imageLoader = thumbnailLoader,
                     contentDescription = entry?.name,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.size(size + 16.dp).clip(RoundedCornerShape(12.dp)),
                     onError = { thumbnailFailed = true }
                 )
             } else if (packageIcon != null) {
-                androidx.compose.foundation.Image(bitmap = packageIcon!!.asImageBitmap(), contentDescription = null, modifier = Modifier.size(size), contentScale = ContentScale.Fit)
+                androidx.compose.foundation.Image(bitmap = packageIcon!!.asImageBitmap(), contentDescription = null, modifier = Modifier.size(size + 16.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Fit)
             } else if (apkIcon != null) {
-                androidx.compose.foundation.Image(bitmap = apkIcon!!.asImageBitmap(), contentDescription = null, modifier = Modifier.size(size), contentScale = ContentScale.Fit)
+                androidx.compose.foundation.Image(bitmap = apkIcon!!.asImageBitmap(), contentDescription = null, modifier = Modifier.size(size + 16.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Fit)
             } else {
                 Icon(icon, null, modifier = Modifier.size(size), tint = if (folder) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onTertiaryContainer)
             }
@@ -1103,7 +1177,13 @@ private fun loadPackageFolderIcon(context: Context, entry: FileEntry): android.g
     if (!isPackageFolder) return null
     val name = entry.name
     if (!name.contains('.') || !name.matches(Regex("[A-Za-z0-9_.]+"))) return null
-    return runCatching { context.packageManager.getApplicationIcon(name).toBitmap(96, 96) }.getOrNull()
+    return runCatching {
+        val manager = context.packageManager
+        val drawable = runCatching { manager.getApplicationIcon(name) }.getOrElse {
+            manager.getApplicationIcon(manager.getApplicationInfo(name, android.content.pm.PackageManager.MATCH_UNINSTALLED_PACKAGES))
+        }
+        drawable.toBitmap(128, 128)
+    }.getOrNull()
 }
 
 private fun loadAudioArtwork(context: Context, entry: FileEntry, file: File?): android.graphics.Bitmap? = runCatching {
