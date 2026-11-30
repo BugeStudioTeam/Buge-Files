@@ -81,8 +81,12 @@ class FileRepository(
         runShell(command)?.takeIf { it.exitCode == 0 }?.output
 
     private fun runRootResult(command: String): ShellResult? = runCatching {
-        val executable = rootCommand().trim().split(Regex("\\s+")).filter { it.isNotBlank() }.ifEmpty { listOf("su") }
-        val process = ProcessBuilder(executable + listOf("-c", command)).redirectErrorStream(true).start()
+        val parts = rootCommand().trim().split(Regex("\\s+")).filter { it.isNotBlank() }.ifEmpty { listOf("su") }
+        val name = parts.first()
+        val executable = if (name.contains('/')) name else listOf(
+            "/system/bin/su", "/system/xbin/su", "/sbin/su", "/su/bin/su", "/vendor/bin/su"
+        ).firstOrNull { File(it).exists() } ?: name
+        val process = ProcessBuilder(listOf(executable) + parts.drop(1) + listOf("-c", command)).redirectErrorStream(true).start()
         val output = process.inputStream.bufferedReader().use { it.readText() }
         ShellResult(process.waitFor(), output)
     }.getOrNull()
@@ -107,7 +111,11 @@ class FileRepository(
                     .map(::toEntry)
                     .toList()
                 if (directory != null && (requiresRoot(directory) || directItems.isEmpty()) && elevatedEnabled()) {
-                    listViaShell(directory, showHidden).ifEmpty { directItems }
+                    val shellItems = listViaShell(directory, showHidden)
+                    val items = if (requiresRoot(directory) && shellItems.size <= 1) {
+                        listViaShellSimple(directory, showHidden).ifEmpty { shellItems }
+                    } else shellItems
+                    items.ifEmpty { directItems }
                 } else {
                     directItems
                 }
@@ -566,6 +574,25 @@ class FileRepository(
         return path == "/" || path == "/data" || path.startsWith("/data/") ||
             path.contains("/Android/data") || path.contains("/Android/obb") ||
             SYSTEM_PARTITIONS.any { path == it || path.startsWith("$it/") }
+    }
+
+    private fun listViaShellSimple(directory: File, showHidden: Boolean): List<FileEntry> {
+        val output = runElevated("ls -1Ap ${shellQuote(directory.path)}") ?: return emptyList()
+        return output.lineSequence().mapNotNull { raw ->
+            if (raw.isBlank()) return@mapNotNull null
+            val isDirectory = raw.endsWith('/')
+            val name = raw.removeSuffix("/")
+            if (name.isBlank() || name == "." || name == ".." || (!showHidden && name.startsWith('.'))) return@mapNotNull null
+            FileEntry(
+                Uri.fromFile(File(directory, name)),
+                name,
+                if (isDirectory) null else mimeForName(name),
+                isDirectory,
+                0L,
+                0L,
+                0
+            )
+        }.toList()
     }
 
     private fun listViaShell(directory: File, showHidden: Boolean): List<FileEntry> {
