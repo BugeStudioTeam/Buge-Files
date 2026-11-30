@@ -7,6 +7,7 @@ package com.buge.files
 
 import android.app.Activity
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -1217,16 +1218,17 @@ private fun FileGlyph(icon: ImageVector, folder: Boolean, size: Dp = 30.dp, entr
 
 private object PackageIconCache {
     @Volatile private var loader: AppIconLoader? = null
+    private var applications: Map<String, ApplicationInfo>? = null
     private val cache = mutableMapOf<String, android.graphics.Bitmap?>()
 
     fun load(context: Context, packageName: String): android.graphics.Bitmap? = synchronized(this) {
         if (cache.containsKey(packageName)) return@synchronized cache[packageName]
         val result = runCatching {
             val manager = context.packageManager
-            val info = manager.getApplicationInfo(
-                packageName,
-                android.content.pm.PackageManager.MATCH_UNINSTALLED_PACKAGES or android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS
-            )
+            val flags = android.content.pm.PackageManager.MATCH_UNINSTALLED_PACKAGES or android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS
+            val info = runCatching { manager.getApplicationInfo(packageName, flags) }.getOrNull()
+                ?: (applications ?: manager.getInstalledApplications(flags).associateBy { it.packageName }.also { applications = it })[packageName]
+                ?: return@synchronized null
             val iconSize = (28 * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
             val iconLoader = loader ?: AppIconLoader(iconSize, true, context.applicationContext).also { loader = it }
             runCatching { iconLoader.loadIcon(info) }.getOrNull()
