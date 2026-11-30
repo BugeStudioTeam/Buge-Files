@@ -69,8 +69,12 @@ class AppInstaller(private val context: Context) {
     }.getOrNull()
 
     private fun runAsRoot(rootCommand: String, command: String): ShellResult? = runCatching {
-        val executable = rootCommand.trim().split(Regex("\\s+")).filter { it.isNotBlank() }.ifEmpty { listOf("su") }
-        val process = ProcessBuilder(executable + listOf("-c", command)).redirectErrorStream(true).start()
+        val parts = rootCommand.trim().split(Regex("\\s+")).filter { it.isNotBlank() }.ifEmpty { listOf("su") }
+        val name = parts.first()
+        val executable = if (name.contains('/')) name else listOf(
+            "/system/bin/su", "/system/xbin/su", "/sbin/su", "/su/bin/su", "/vendor/bin/su"
+        ).firstOrNull { File(it).exists() } ?: name
+        val process = ProcessBuilder(listOf(executable) + parts.drop(1) + listOf("-c", command)).redirectErrorStream(true).start()
         val output = process.inputStream.bufferedReader().use { it.readText() }
         ShellResult(process.waitFor(), output)
     }.getOrNull()

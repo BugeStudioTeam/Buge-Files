@@ -218,6 +218,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
                 _settings.value = newSettings
                 if (newSettings.rootCommand != lastRootCommand) {
                     lastRootCommand = newSettings.rootCommand
+                    fileRepository.resetRootCache()
                     detectRootAccess()
                 }
                 sortOption = newSettings.sortOption
