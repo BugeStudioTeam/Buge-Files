@@ -219,6 +219,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.ImageLoader
 import coil.compose.AsyncImage
@@ -1206,7 +1207,7 @@ private fun FileGlyph(icon: ImageVector, folder: Boolean, size: Dp = 30.dp, entr
                 androidx.compose.foundation.Image(
                     bitmap = packageIcon!!.asImageBitmap(),
                     contentDescription = null,
-                    modifier = Modifier.align(Alignment.BottomEnd).size(19.dp),
+                    modifier = Modifier.align(Alignment.BottomEnd).size(28.dp),
                     contentScale = ContentScale.Fit
                 )
             }
@@ -1226,9 +1227,10 @@ private object PackageIconCache {
                 packageName,
                 android.content.pm.PackageManager.MATCH_UNINSTALLED_PACKAGES or android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS
             )
-            val iconSize = (19 * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
+            val iconSize = (28 * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
             val iconLoader = loader ?: AppIconLoader(iconSize, true, context.applicationContext).also { loader = it }
-            iconLoader.loadIcon(info)
+            runCatching { iconLoader.loadIcon(info) }.getOrNull()
+                ?: runCatching { manager.getApplicationIcon(info).toBitmap(iconSize, iconSize) }.getOrNull()
         }.getOrNull()
         cache[packageName] = result
         result
