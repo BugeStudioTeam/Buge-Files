@@ -32,7 +32,7 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldState
@@ -178,6 +178,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -194,6 +195,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -801,69 +803,66 @@ private fun BrowseScreen(
     }
     LaunchedEffect(pathKey) { onFabVisibilityChange(true) }
     val gridState = rememberLazyGridState()
-    val listDragSelectModifier = Modifier.pointerInput(selectionActive, entries) {
-        if (!selectionActive) return@pointerInput
-        var anchor = -1
-        fun selectRange(index: Int) {
-            if (index !in entries.indices) return
-            if (anchor == -1) anchor = index
-            val start = minOf(anchor, index)
-            val end = maxOf(anchor, index)
-            for (i in start..end) {
-                if (i in entries.indices && !isSelected(entries[i])) onToggleSelection(entries[i])
-            }
-        }
-        detectDragGestures(
-            onDragStart = { offset ->
-                val index = listState.layoutInfo.visibleItemsInfo.firstOrNull { offset.y.toInt() in it.offset until it.offset + it.size }?.index ?: -1
-                anchor = index
-                selectRange(index)
-            },
-            onDrag = { change, _ ->
-                val index = listState.layoutInfo.visibleItemsInfo.firstOrNull { change.position.y.toInt() in it.offset until it.offset + it.size }?.index
-                if (index != null) {
-                    selectRange(index)
-                    change.consume()
+    val selectionActiveNow = rememberUpdatedState(selectionActive)
+    val listDragSelectModifier = Modifier.pointerInput(entries, listState) {
+        awaitPointerEventScope {
+            while (true) {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                val anchor = listState.layoutInfo.visibleItemsInfo.firstOrNull { down.position.y.toInt() in it.offset until it.offset + it.size }?.index ?: -1
+                var selecting = false
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!change.pressed) break
+                    if (!selecting && anchor >= 0 && selectionActiveNow.value && change.position.getDistance(down.position) > viewConfiguration.touchSlop) {
+                        selecting = true
+                    }
+                    if (selecting) {
+                        val index = listState.layoutInfo.visibleItemsInfo.firstOrNull { change.position.y.toInt() in it.offset until it.offset + it.size }?.index
+                        if (index != null) {
+                            val start = minOf(anchor, index)
+                            val end = maxOf(anchor, index)
+                            for (i in start..end) {
+                                if (i in entries.indices && !isSelected(entries[i])) onToggleSelection(entries[i])
+                            }
+                        }
+                        change.consume()
+                    }
                 }
-            },
-            onDragEnd = { anchor = -1 },
-            onDragCancel = { anchor = -1 }
-        )
-    }
-    val gridDragSelectModifier = Modifier.pointerInput(selectionActive, entries) {
-        if (!selectionActive) return@pointerInput
-        var anchor = -1
-        fun selectRange(index: Int) {
-            if (index !in entries.indices) return
-            if (anchor == -1) anchor = index
-            val start = minOf(anchor, index)
-            val end = maxOf(anchor, index)
-            for (i in start..end) {
-                if (i in entries.indices && !isSelected(entries[i])) onToggleSelection(entries[i])
             }
         }
-        detectDragGestures(
-            onDragStart = { offset ->
-                val index = gridState.layoutInfo.visibleItemsInfo.firstOrNull {
-                    val px = offset.x.toInt(); val py = offset.y.toInt()
-                    px >= it.offset.x && px < it.offset.x + it.size.width && py >= it.offset.y && py < it.offset.y + it.size.height
-                }?.index ?: -1
-                anchor = index
-                selectRange(index)
-            },
-            onDrag = { change, _ ->
-                val index = gridState.layoutInfo.visibleItemsInfo.firstOrNull {
-                    val px = change.position.x.toInt(); val py = change.position.y.toInt()
+    }
+    val gridDragSelectModifier = Modifier.pointerInput(entries, gridState) {
+        awaitPointerEventScope {
+            while (true) {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                fun indexAt(position: Offset): Int? = gridState.layoutInfo.visibleItemsInfo.firstOrNull {
+                    val px = position.x.toInt(); val py = position.y.toInt()
                     px >= it.offset.x && px < it.offset.x + it.size.width && py >= it.offset.y && py < it.offset.y + it.size.height
                 }?.index
-                if (index != null) {
-                    selectRange(index)
-                    change.consume()
+                val anchor = indexAt(down.position) ?: -1
+                var selecting = false
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!change.pressed) break
+                    if (!selecting && anchor >= 0 && selectionActiveNow.value && change.position.getDistance(down.position) > viewConfiguration.touchSlop) {
+                        selecting = true
+                    }
+                    if (selecting) {
+                        val index = indexAt(change.position)
+                        if (index != null) {
+                            val start = minOf(anchor, index)
+                            val end = maxOf(anchor, index)
+                            for (i in start..end) {
+                                if (i in entries.indices && !isSelected(entries[i])) onToggleSelection(entries[i])
+                            }
+                        }
+                        change.consume()
+                    }
                 }
-            },
-            onDragEnd = { anchor = -1 },
-            onDragCancel = { anchor = -1 }
-        )
+            }
+        }
     }
     LaunchedEffect(listState, gridState, viewMode) {
         var previous = -1
@@ -1164,12 +1163,25 @@ private fun FileGlyph(icon: ImageVector, folder: Boolean, size: Dp = 30.dp, entr
                     modifier = Modifier.size(size + 16.dp).clip(RoundedCornerShape(12.dp)),
                     onError = { thumbnailFailed = true }
                 )
-            } else if (packageIcon != null) {
-                androidx.compose.foundation.Image(bitmap = packageIcon!!.asImageBitmap(), contentDescription = null, modifier = Modifier.size(size + 16.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Fit)
             } else if (apkIcon != null) {
                 androidx.compose.foundation.Image(bitmap = apkIcon!!.asImageBitmap(), contentDescription = null, modifier = Modifier.size(size + 16.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Fit)
             } else {
                 Icon(icon, null, modifier = Modifier.size(size), tint = if (folder) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onTertiaryContainer)
+            }
+            if (packageIcon != null) {
+                val badgeSize = (size * 0.6f) + 8.dp
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.align(Alignment.BottomEnd).size(badgeSize)
+                ) {
+                    androidx.compose.foundation.Image(
+                        bitmap = packageIcon!!.asImageBitmap(),
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize().padding(2.dp).clip(RoundedCornerShape(4.dp)),
+                        contentScale = ContentScale.Fit
+                    )
+                }
             }
         }
     }
@@ -1182,11 +1194,11 @@ private fun loadPackageFolderIcon(context: Context, entry: FileEntry): android.g
         parent.contains("/Android/media") || parent.startsWith("/data/data") || parent.startsWith("/data/user")
     if (!isPackageFolder) return null
     val name = entry.name
-    if (!name.contains('.') || !name.matches(Regex("[A-Za-z0-9_.]+"))) return null
+    if (!name.contains('.') || !name.matches(Regex("[A-Za-z0-9_.-]+"))) return null
     return runCatching {
         val manager = context.packageManager
         val drawable = runCatching { manager.getApplicationIcon(name) }.getOrElse {
-            manager.getApplicationIcon(manager.getApplicationInfo(name, android.content.pm.PackageManager.MATCH_UNINSTALLED_PACKAGES))
+            manager.getApplicationIcon(manager.getApplicationInfo(name, android.content.pm.PackageManager.MATCH_UNINSTALLED_PACKAGES or android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS))
         }
         drawable.toBitmap(128, 128)
     }.getOrNull()
