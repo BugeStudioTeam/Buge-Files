@@ -1235,7 +1235,7 @@ private object PackageIconCache {
                 android.content.pm.PackageManager.MATCH_UNINSTALLED_PACKAGES or android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS
             )
             val iconLoader = loader ?: AppIconLoader(96, true, context.applicationContext).also { loader = it }
-            iconLoader.loadIcon(info).toBitmap(128, 128)
+            iconLoader.loadIcon(info)
         }.getOrNull()
         cache[packageName] = result
         result
