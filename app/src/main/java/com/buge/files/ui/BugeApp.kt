@@ -1217,8 +1217,8 @@ private fun FileListItem(entry: FileEntry, language: AppLanguage, compact: Boole
     val icon = iconFor(entry)
     val container = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow
     val baseCorner = if (compact) 14.dp else 20.dp
-    val cornerRadius by animateDpAsState(if (selected) 100.dp else baseCorner, animationSpec = tween(150), label = "listSelectionCorner")
-    val itemShape = RoundedCornerShape(cornerRadius)
+    val selectionMorph by animateFloatAsState(if (selected) 1f else 0f, animationSpec = tween(220), label = "listSelectionMorph")
+    val itemShape = (RoundedCornerShape(baseCorner).lerp(CircleShape, selectionMorph) as RoundedCornerShape)
     if (showThumbnails) LaunchedEffect(entry.uri, thumbnailVersion) { onNeedThumbnail(entry) }
     val itemModifier = Modifier.fillMaxWidth().animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)).clip(itemShape)
     val clickModifier = if (interactive) itemModifier.clickable { if (selectionActive || selected) onToggleSelection(entry) else if (entry.isDirectory) onOpenDirectory(entry) else onOpenFile(entry) } else itemModifier
@@ -1247,8 +1247,8 @@ private fun FileListItem(entry: FileEntry, language: AppLanguage, compact: Boole
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FileGridItem(entry: FileEntry, language: AppLanguage, selected: Boolean, selectionActive: Boolean, onOpenDirectory: (FileEntry) -> Unit, onOpenFile: (FileEntry) -> Unit, onToggleSelection: (FileEntry) -> Unit, onInfo: (FileEntry) -> Unit, showThumbnails: Boolean = false, thumbnailSource: (FileEntry) -> File? = { null }, onNeedThumbnail: (FileEntry) -> Unit = {}, thumbnailVersion: Int = 0) {
-    val cornerRadius by animateDpAsState(if (selected) 100.dp else 16.dp, animationSpec = tween(150), label = "gridSelectionCorner")
-    val itemShape = RoundedCornerShape(cornerRadius)
+    val selectionMorph by animateFloatAsState(if (selected) 1f else 0f, animationSpec = tween(220), label = "gridSelectionMorph")
+    val itemShape = (RoundedCornerShape(16.dp).lerp(CircleShape, selectionMorph) as RoundedCornerShape)
     if (showThumbnails) LaunchedEffect(entry.uri, thumbnailVersion) { onNeedThumbnail(entry) }
     ElevatedCard(shape = itemShape, colors = CardDefaults.elevatedCardColors(containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow), modifier = Modifier.fillMaxWidth().animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)).clip(itemShape)) {
         Column(Modifier.padding(14.dp)) {
