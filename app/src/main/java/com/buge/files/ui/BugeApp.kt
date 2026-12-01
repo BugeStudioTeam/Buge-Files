@@ -34,6 +34,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldState
@@ -276,6 +277,7 @@ fun BugeApp(
     var showCreateFolder by remember { mutableStateOf(false) }
     var showCompress by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<FileEntry?>(null) }
+    var bulkRenameRequest by remember { mutableStateOf(false) }
     var deleteRequest by remember { mutableStateOf<List<FileEntry>?>(null) }
     val selected = viewModel.selectedEntries()
     val context = LocalContext.current
@@ -366,7 +368,9 @@ fun BugeApp(
                             onSelectAll = viewModel::selectAll,
                             onCopy = { viewModel.copySelected(ClipboardMode.COPY) },
                             onCut = { viewModel.copySelected(ClipboardMode.MOVE) },
-                            onRename = { selected.singleOrNull()?.let { renameTarget = it } },
+                            onRename = {
+                                if (selected.size == 1) renameTarget = selected.first() else bulkRenameRequest = true
+                            },
                             onCompress = { showCompress = true },
                             onShare = { onShareFiles(selected) },
                             onDelete = { deleteRequest = selected },
@@ -528,6 +532,11 @@ fun BugeApp(
                 viewModel.rename(target, it); renameTarget = null
             }
         }
+        if (bulkRenameRequest) {
+            NameDialog(language.t("rename_selected"), language.t("name"), language, confirmLabel = language.t("rename"), onDismiss = { bulkRenameRequest = false }) {
+                viewModel.renameSelected(it); bulkRenameRequest = false
+            }
+        }
         deleteRequest?.let { targets ->
             AlertDialog(
                 onDismissRequest = { deleteRequest = null },
@@ -652,7 +661,7 @@ private fun BugeTopBar(
                     Box {
                         IconButton(onClick = { selectionMenu = true }) { Icon(Icons.Outlined.MoreVert, language.t("details")) }
                         DropdownMenu(expanded = selectionMenu, onDismissRequest = { selectionMenu = false }) {
-                            if (selectionCount == 1) DropdownMenuItem(text = { Text(language.t("rename_selected")) }, leadingIcon = { Icon(Icons.Outlined.Edit, null) }, onClick = { selectionMenu = false; onRename() })
+                            DropdownMenuItem(text = { Text(language.t("rename_selected")) }, leadingIcon = { Icon(Icons.Outlined.Edit, null) }, onClick = { selectionMenu = false; onRename() })
                             if (canFavorite) DropdownMenuItem(text = { Text(language.t("favorite")) }, leadingIcon = { Icon(Icons.Outlined.Bookmark, null) }, onClick = { selectionMenu = false; onFavorite() })
                             DropdownMenuItem(text = { Text(language.t("compress")) }, leadingIcon = { Icon(Icons.Outlined.Archive, null) }, onClick = { selectionMenu = false; onCompress() })
                             DropdownMenuItem(text = { Text(language.t("share"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }, leadingIcon = { Icon(Icons.Outlined.Share, null) }, onClick = { selectionMenu = false; onShare() })
@@ -813,11 +822,21 @@ private fun BrowseScreen(
             while (true) {
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 val anchor = listState.layoutInfo.visibleItemsInfo.firstOrNull { down.position.y.toInt() in it.offset until it.offset + it.size }?.index ?: -1
-                val anchorSelected = anchor in entries.indices && isSelected(entries[anchor])
+                if (anchor !in entries.indices) continue
+                val longPress = awaitLongPressOrCancellation(down.id)
+                if (longPress == null) {
+                    val current = currentEvent.changes.firstOrNull { it.id == down.id }
+                    if (current != null && !current.pressed && (current.position - down.position).getDistance() <= viewConfiguration.touchSlop) {
+                        val entry = entries[anchor]
+                        if (selectionActiveNow.value || isSelected(entry)) onToggleSelection(entry)
+                        else if (entry.isDirectory) onOpenDirectory(entry) else onOpenFile(entry)
+                    }
+                    continue
+                }
+                val anchorSelected = isSelected(entries[anchor])
                 val desired = !anchorSelected
                 val initialStates = mutableMapOf<Int, Boolean>()
                 var paintedRange: IntRange? = null
-                var selecting = false
                 fun paintRange(index: Int) {
                     val start = minOf(anchor, index)
                     val end = maxOf(anchor, index)
@@ -836,18 +855,15 @@ private fun BrowseScreen(
                     }
                     paintedRange = start..end
                 }
+                paintRange(anchor)
+                longPress.consume()
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
                     if (!change.pressed) break
-                    if (!selecting && anchor >= 0 && selectionActiveNow.value && (change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
-                        selecting = true
-                    }
-                    if (selecting) {
-                        val index = listState.layoutInfo.visibleItemsInfo.firstOrNull { change.position.y.toInt() in it.offset until it.offset + it.size }?.index
-                        if (index != null) paintRange(index)
-                        change.consume()
-                    }
+                    val index = listState.layoutInfo.visibleItemsInfo.firstOrNull { change.position.y.toInt() in it.offset until it.offset + it.size }?.index
+                    if (index != null) paintRange(index)
+                    change.consume()
                 }
             }
         }
@@ -861,11 +877,21 @@ private fun BrowseScreen(
                     px >= it.offset.x && px < it.offset.x + it.size.width && py >= it.offset.y && py < it.offset.y + it.size.height
                 }?.index
                 val anchor = indexAt(down.position) ?: -1
-                val anchorSelected = anchor in entries.indices && isSelected(entries[anchor])
+                if (anchor !in entries.indices) continue
+                val longPress = awaitLongPressOrCancellation(down.id)
+                if (longPress == null) {
+                    val current = currentEvent.changes.firstOrNull { it.id == down.id }
+                    if (current != null && !current.pressed && (current.position - down.position).getDistance() <= viewConfiguration.touchSlop) {
+                        val entry = entries[anchor]
+                        if (selectionActiveNow.value || isSelected(entry)) onToggleSelection(entry)
+                        else if (entry.isDirectory) onOpenDirectory(entry) else onOpenFile(entry)
+                    }
+                    continue
+                }
+                val anchorSelected = isSelected(entries[anchor])
                 val desired = !anchorSelected
                 val initialStates = mutableMapOf<Int, Boolean>()
                 var paintedRange: IntRange? = null
-                var selecting = false
                 fun paintRange(index: Int) {
                     val start = minOf(anchor, index)
                     val end = maxOf(anchor, index)
@@ -884,18 +910,15 @@ private fun BrowseScreen(
                     }
                     paintedRange = start..end
                 }
+                paintRange(anchor)
+                longPress.consume()
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
                     if (!change.pressed) break
-                    if (!selecting && anchor >= 0 && selectionActiveNow.value && (change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
-                        selecting = true
-                    }
-                    if (selecting) {
-                        val index = indexAt(change.position)
-                        if (index != null) paintRange(index)
-                        change.consume()
-                    }
+                    val index = indexAt(change.position)
+                    if (index != null) paintRange(index)
+                    change.consume()
                 }
             }
         }
@@ -1055,7 +1078,7 @@ private fun BrowseScreen(
                 PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = onPullRefresh, modifier = Modifier.weight(1f)) {
                     LazyColumn(state = listState, modifier = Modifier.fillMaxSize().then(listDragSelectModifier), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(entries, key = { it.uri.toString() }) { entry ->
-                            FileListItem(entry, language, compact, isSelected(entry), selectionActive, openDirectoryAndSavePosition, onOpenFile, onToggleSelection, onInfo, showThumbnails = showThumbnails, thumbnailSource = viewModel::thumbnailSource, onNeedThumbnail = viewModel::loadThumbnail, thumbnailVersion = viewModel.thumbnailVersion)
+                            FileListItem(entry, language, compact, isSelected(entry), selectionActive, openDirectoryAndSavePosition, onOpenFile, onToggleSelection, onInfo, showThumbnails = showThumbnails, thumbnailSource = viewModel::thumbnailSource, onNeedThumbnail = viewModel::loadThumbnail, thumbnailVersion = viewModel.thumbnailVersion, interactive = false)
                         }
                     }
                 }
@@ -1110,13 +1133,15 @@ private fun EmptyFolder(language: AppLanguage, searching: Boolean) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FileListItem(entry: FileEntry, language: AppLanguage, compact: Boolean, selected: Boolean, selectionActive: Boolean, onOpenDirectory: (FileEntry) -> Unit, onOpenFile: (FileEntry) -> Unit, onToggleSelection: (FileEntry) -> Unit, onInfo: (FileEntry) -> Unit, showThumbnails: Boolean = false, thumbnailSource: (FileEntry) -> File? = { null }, onNeedThumbnail: (FileEntry) -> Unit = {}, thumbnailVersion: Int = 0) {
+private fun FileListItem(entry: FileEntry, language: AppLanguage, compact: Boolean, selected: Boolean, selectionActive: Boolean, onOpenDirectory: (FileEntry) -> Unit, onOpenFile: (FileEntry) -> Unit, onToggleSelection: (FileEntry) -> Unit, onInfo: (FileEntry) -> Unit, showThumbnails: Boolean = false, thumbnailSource: (FileEntry) -> File? = { null }, onNeedThumbnail: (FileEntry) -> Unit = {}, thumbnailVersion: Int = 0, interactive: Boolean = true) {
     val icon = iconFor(entry)
     val container = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow
     val selectionScale by animateFloatAsState(if (selected) 0.985f else 1f, animationSpec = spring(stiffness = Spring.StiffnessMediumLow), label = "listSelectionScale")
     val itemShape = RoundedCornerShape(if (compact) 14.dp else 20.dp)
     if (showThumbnails) LaunchedEffect(entry.uri, thumbnailVersion) { onNeedThumbnail(entry) }
-    Surface(shape = itemShape, color = container, modifier = Modifier.fillMaxWidth().animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)).scale(selectionScale).clip(itemShape).combinedClickable(onClick = { if (selectionActive || selected) onToggleSelection(entry) else if (entry.isDirectory) onOpenDirectory(entry) else onOpenFile(entry) }, onLongClick = { onToggleSelection(entry) })) {
+    val itemModifier = Modifier.fillMaxWidth().animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)).scale(selectionScale).clip(itemShape)
+    val clickModifier = if (interactive) itemModifier.clickable { if (selectionActive || selected) onToggleSelection(entry) else if (entry.isDirectory) onOpenDirectory(entry) else onOpenFile(entry) } else itemModifier
+    Surface(shape = itemShape, color = container, modifier = clickModifier) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp, vertical = if (compact) 7.dp else 11.dp)) {
             Box {
                 FileGlyph(icon, entry.isDirectory, entry = entry, showThumbnails = showThumbnails, thumbnailFile = thumbnailSource(entry), versionKey = thumbnailVersion)
@@ -1144,7 +1169,7 @@ private fun FileGridItem(entry: FileEntry, language: AppLanguage, selected: Bool
     val selectionScale by animateFloatAsState(if (selected) 0.96f else 1f, animationSpec = spring(stiffness = Spring.StiffnessMediumLow), label = "gridSelectionScale")
     val itemShape = RoundedCornerShape(16.dp)
     if (showThumbnails) LaunchedEffect(entry.uri, thumbnailVersion) { onNeedThumbnail(entry) }
-    ElevatedCard(shape = itemShape, colors = CardDefaults.elevatedCardColors(containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow), modifier = Modifier.fillMaxWidth().animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)).scale(selectionScale).clip(itemShape).combinedClickable(onClick = { if (selectionActive || selected) onToggleSelection(entry) else if (entry.isDirectory) onOpenDirectory(entry) else onOpenFile(entry) }, onLongClick = { onToggleSelection(entry) })) {
+    ElevatedCard(shape = itemShape, colors = CardDefaults.elevatedCardColors(containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow), modifier = Modifier.fillMaxWidth().animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)).scale(selectionScale).clip(itemShape)) {
         Column(Modifier.padding(14.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 FileGlyph(iconFor(entry), entry.isDirectory, size = 36.dp, entry = entry, showThumbnails = showThumbnails, thumbnailFile = thumbnailSource(entry), versionKey = thumbnailVersion)
@@ -1483,15 +1508,13 @@ private fun StorageRing(categories: List<StorageCategory>, total: Long, modifier
         var start = -90f
         categories.filter { it.value > 0L }.forEach { category ->
             val sweep = category.value.toFloat() / total.toFloat() * 360f * progress
-            if (sweep <= minimumGap) {
-                val angleRad = Math.toRadians((start + sweep / 2f).toDouble())
-                val dotRadius = minOf(stroke / 2f, (radius * (sweep * Math.PI.toFloat() / 180f)) / 2f).coerceAtLeast(1f)
-                val centerX = size.width / 2f + radius * kotlin.math.cos(angleRad).toFloat()
-                val centerY = size.height / 2f + radius * kotlin.math.sin(angleRad).toFloat()
-                drawCircle(category.color, dotRadius, Offset(centerX, centerY))
-            } else {
-                val gap = (sweep * 0.15f).coerceIn(minimumGap, 12f)
-                drawArc(category.color, start + gap / 2f, (sweep - gap).coerceAtLeast(0f), false, topLeft, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
+            if (sweep >= 3f) {
+                if (sweep <= minimumGap) {
+                    drawArc(category.color, start, sweep, false, topLeft, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
+                } else {
+                    val gap = (sweep * 0.15f).coerceIn(minimumGap, 12f)
+                    drawArc(category.color, start + gap / 2f, (sweep - gap).coerceAtLeast(0f), false, topLeft, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
+                }
             }
             start += sweep
         }

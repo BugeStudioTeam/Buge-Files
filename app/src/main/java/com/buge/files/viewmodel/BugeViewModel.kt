@@ -663,6 +663,44 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         if (result.success) { clearSelection(); refresh() }
     }
 
+    fun renameSelected(baseName: String) {
+        val base = baseName.trim()
+        if (base.isBlank() || base.contains('/') || base.contains(File.separator)) {
+            showMessage("Enter a valid name")
+            return
+        }
+        val items = selectedEntries()
+        if (items.isEmpty()) return
+        viewModelScope.launch {
+            var renamed = 0
+            var failed = 0
+            var counter = 0
+            items.forEach { entry ->
+                var done = false
+                var attempts = 0
+                while (!done && attempts < 50) {
+                    val candidate = if (counter == 0) base else "$base ($counter)"
+                    if (entry.name == candidate) {
+                        renamed++
+                        counter++
+                        done = true
+                    } else {
+                        val result = if (SmbUri.isSmb(entry.uri)) smbRepository.rename(entry, candidate) else fileRepository.rename(entry, candidate)
+                        when {
+                            result.success -> { renamed++; counter++; done = true }
+                            result.message.contains("already exists", ignoreCase = true) -> { counter++; attempts++ }
+                            else -> { failed++; done = true }
+                        }
+                    }
+                }
+                if (!done) failed++
+            }
+            showMessage(if (failed == 0) "Renamed $renamed item(s)" else "Renamed $renamed item(s); $failed failed")
+            clearSelection()
+            refresh()
+        }
+    }
+
     fun compressSelected(archiveName: String) {
         val items = selectedEntries()
         if (items.isEmpty()) return
