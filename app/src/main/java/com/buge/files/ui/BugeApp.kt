@@ -1508,11 +1508,13 @@ private fun StorageRing(categories: List<StorageCategory>, total: Long, modifier
         var start = -90f
         categories.filter { it.value > 0L }.forEach { category ->
             val sweep = category.value.toFloat() / total.toFloat() * 360f * progress
-            if (sweep <= minimumGap) {
-                drawArc(category.color, start, sweep, false, topLeft, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
-            } else {
-                val gap = (sweep * 0.15f).coerceIn(minimumGap, 12f)
-                drawArc(category.color, start + gap / 2f, (sweep - gap).coerceAtLeast(0f), false, topLeft, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
+            if (sweep >= 3f) {
+                if (sweep <= minimumGap) {
+                    drawArc(category.color, start, sweep, false, topLeft, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
+                } else {
+                    val gap = (sweep * 0.15f).coerceIn(minimumGap, 12f)
+                    drawArc(category.color, start + gap / 2f, (sweep - gap).coerceAtLeast(0f), false, topLeft, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
+                }
             }
             start += sweep
         }
