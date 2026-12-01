@@ -34,6 +34,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.text.BasicTextField
@@ -230,6 +231,9 @@ import me.zhanghai.android.appiconloader.AppIconLoader
 import java.io.File
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
@@ -818,107 +822,183 @@ private fun BrowseScreen(
     val gridState = rememberLazyGridState()
     val selectionActiveNow = rememberUpdatedState(selectionActive)
     val listDragSelectModifier = Modifier.pointerInput(entries, listState) {
-        awaitPointerEventScope {
-            while (true) {
-                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                val anchor = listState.layoutInfo.visibleItemsInfo.firstOrNull { down.position.y.toInt() in it.offset until it.offset + it.size }?.index ?: -1
-                if (anchor !in entries.indices) continue
-                val longPress = awaitLongPressOrCancellation(down.id)
-                if (longPress == null) {
-                    val current = currentEvent.changes.firstOrNull { it.id == down.id }
-                    if (current != null && !current.pressed && (current.position - down.position).getDistance() <= viewConfiguration.touchSlop) {
-                        val entry = entries[anchor]
-                        if (selectionActiveNow.value || isSelected(entry)) onToggleSelection(entry)
-                        else if (entry.isDirectory) onOpenDirectory(entry) else onOpenFile(entry)
+        val edgeScrollPx = 72.dp.toPx()
+        coroutineScope {
+            val autoScrollScope = this
+            awaitPointerEventScope {
+                while (true) {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    val anchor = listState.layoutInfo.visibleItemsInfo.firstOrNull { down.position.y.toInt() in it.offset until it.offset + it.size }?.index ?: -1
+                    if (anchor !in entries.indices) continue
+                    val longPress = awaitLongPressOrCancellation(down.id)
+                    if (longPress == null) {
+                        val current = currentEvent.changes.firstOrNull { it.id == down.id }
+                        if (current != null && !current.pressed && (current.position - down.position).getDistance() <= viewConfiguration.touchSlop) {
+                            val entry = entries[anchor]
+                            if (selectionActiveNow.value || isSelected(entry)) onToggleSelection(entry)
+                            else if (entry.isDirectory) onOpenDirectory(entry) else onOpenFile(entry)
+                        }
+                        continue
                     }
-                    continue
-                }
-                val anchorSelected = isSelected(entries[anchor])
-                val desired = !anchorSelected
-                val initialStates = mutableMapOf<Int, Boolean>()
-                var paintedRange: IntRange? = null
-                fun paintRange(index: Int) {
-                    val start = minOf(anchor, index)
-                    val end = maxOf(anchor, index)
-                    paintedRange?.let { previous ->
-                        for (i in previous) {
-                            if (i !in start..end && i in entries.indices) {
-                                val initial = initialStates[i] ?: isSelected(entries[i])
-                                if (isSelected(entries[i]) != initial) onToggleSelection(entries[i])
+                    val anchorSelected = isSelected(entries[anchor])
+                    val desired = !anchorSelected
+                    val initialStates = mutableMapOf<Int, Boolean>()
+                    var paintedRange: IntRange? = null
+                    fun paintRange(index: Int) {
+                        val start = minOf(anchor, index)
+                        val end = maxOf(anchor, index)
+                        paintedRange?.let { previous ->
+                            for (i in previous) {
+                                if (i !in start..end && i in entries.indices) {
+                                    val initial = initialStates[i] ?: isSelected(entries[i])
+                                    if (isSelected(entries[i]) != initial) onToggleSelection(entries[i])
+                                }
+                            }
+                        }
+                        for (i in start..end) {
+                            if (i !in entries.indices) continue
+                            if (!initialStates.containsKey(i)) initialStates[i] = isSelected(entries[i])
+                            if (isSelected(entries[i]) != desired) onToggleSelection(entries[i])
+                        }
+                        paintedRange = start..end
+                    }
+                    var pointer = longPress.position
+                    val viewportHeight = this@pointerInput.size.height
+                    var autoScrollJob: Job? = null
+                    var autoScrollDirection = 0
+                    fun updateAutoScroll(position: Offset) {
+                        pointer = position
+                        val direction = when {
+                            position.y < edgeScrollPx -> -1
+                            position.y > viewportHeight - edgeScrollPx -> 1
+                            else -> 0
+                        }
+                        if (direction == 0) {
+                            if (autoScrollDirection != 0) {
+                                autoScrollJob?.cancel()
+                                autoScrollJob = null
+                                autoScrollDirection = 0
+                            }
+                        } else if (direction != autoScrollDirection) {
+                            autoScrollJob?.cancel()
+                            autoScrollDirection = direction
+                            autoScrollJob = autoScrollScope.launch {
+                                while (isActive) {
+                                    val consumed = listState.scrollBy(direction * 36f)
+                                    val index = listState.layoutInfo.visibleItemsInfo.firstOrNull { pointer.y.toInt() in it.offset until it.offset + it.size }?.index
+                                    if (index != null) paintRange(index)
+                                    if (consumed == 0f) delay(60) else delay(16)
+                                }
                             }
                         }
                     }
-                    for (i in start..end) {
-                        if (i !in entries.indices) continue
-                        if (!initialStates.containsKey(i)) initialStates[i] = isSelected(entries[i])
-                        if (isSelected(entries[i]) != desired) onToggleSelection(entries[i])
+                    paintRange(anchor)
+                    longPress.consume()
+                    updateAutoScroll(longPress.position)
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        val index = listState.layoutInfo.visibleItemsInfo.firstOrNull { change.position.y.toInt() in it.offset until it.offset + it.size }?.index
+                        if (index != null) paintRange(index)
+                        updateAutoScroll(change.position)
+                        change.consume()
                     }
-                    paintedRange = start..end
-                }
-                paintRange(anchor)
-                longPress.consume()
-                while (true) {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                    if (!change.pressed) break
-                    val index = listState.layoutInfo.visibleItemsInfo.firstOrNull { change.position.y.toInt() in it.offset until it.offset + it.size }?.index
-                    if (index != null) paintRange(index)
-                    change.consume()
+                    autoScrollJob?.cancel()
+                    autoScrollJob = null
                 }
             }
         }
     }
     val gridDragSelectModifier = Modifier.pointerInput(entries, gridState) {
-        awaitPointerEventScope {
-            while (true) {
-                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                fun indexAt(position: Offset): Int? = gridState.layoutInfo.visibleItemsInfo.firstOrNull {
-                    val px = position.x.toInt(); val py = position.y.toInt()
-                    px >= it.offset.x && px < it.offset.x + it.size.width && py >= it.offset.y && py < it.offset.y + it.size.height
-                }?.index
-                val anchor = indexAt(down.position) ?: -1
-                if (anchor !in entries.indices) continue
-                val longPress = awaitLongPressOrCancellation(down.id)
-                if (longPress == null) {
-                    val current = currentEvent.changes.firstOrNull { it.id == down.id }
-                    if (current != null && !current.pressed && (current.position - down.position).getDistance() <= viewConfiguration.touchSlop) {
-                        val entry = entries[anchor]
-                        if (selectionActiveNow.value || isSelected(entry)) onToggleSelection(entry)
-                        else if (entry.isDirectory) onOpenDirectory(entry) else onOpenFile(entry)
+        val edgeScrollPx = 72.dp.toPx()
+        coroutineScope {
+            val autoScrollScope = this
+            awaitPointerEventScope {
+                while (true) {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    fun indexAt(position: Offset): Int? = gridState.layoutInfo.visibleItemsInfo.firstOrNull {
+                        val px = position.x.toInt(); val py = position.y.toInt()
+                        px >= it.offset.x && px < it.offset.x + it.size.width && py >= it.offset.y && py < it.offset.y + it.size.height
+                    }?.index
+                    val anchor = indexAt(down.position) ?: -1
+                    if (anchor !in entries.indices) continue
+                    val longPress = awaitLongPressOrCancellation(down.id)
+                    if (longPress == null) {
+                        val current = currentEvent.changes.firstOrNull { it.id == down.id }
+                        if (current != null && !current.pressed && (current.position - down.position).getDistance() <= viewConfiguration.touchSlop) {
+                            val entry = entries[anchor]
+                            if (selectionActiveNow.value || isSelected(entry)) onToggleSelection(entry)
+                            else if (entry.isDirectory) onOpenDirectory(entry) else onOpenFile(entry)
+                        }
+                        continue
                     }
-                    continue
-                }
-                val anchorSelected = isSelected(entries[anchor])
-                val desired = !anchorSelected
-                val initialStates = mutableMapOf<Int, Boolean>()
-                var paintedRange: IntRange? = null
-                fun paintRange(index: Int) {
-                    val start = minOf(anchor, index)
-                    val end = maxOf(anchor, index)
-                    paintedRange?.let { previous ->
-                        for (i in previous) {
-                            if (i !in start..end && i in entries.indices) {
-                                val initial = initialStates[i] ?: isSelected(entries[i])
-                                if (isSelected(entries[i]) != initial) onToggleSelection(entries[i])
+                    val anchorSelected = isSelected(entries[anchor])
+                    val desired = !anchorSelected
+                    val initialStates = mutableMapOf<Int, Boolean>()
+                    var paintedRange: IntRange? = null
+                    fun paintRange(index: Int) {
+                        val start = minOf(anchor, index)
+                        val end = maxOf(anchor, index)
+                        paintedRange?.let { previous ->
+                            for (i in previous) {
+                                if (i !in start..end && i in entries.indices) {
+                                    val initial = initialStates[i] ?: isSelected(entries[i])
+                                    if (isSelected(entries[i]) != initial) onToggleSelection(entries[i])
+                                }
+                            }
+                        }
+                        for (i in start..end) {
+                            if (i !in entries.indices) continue
+                            if (!initialStates.containsKey(i)) initialStates[i] = isSelected(entries[i])
+                            if (isSelected(entries[i]) != desired) onToggleSelection(entries[i])
+                        }
+                        paintedRange = start..end
+                    }
+                    var pointer = longPress.position
+                    val viewportHeight = this@pointerInput.size.height
+                    var autoScrollJob: Job? = null
+                    var autoScrollDirection = 0
+                    fun updateAutoScroll(position: Offset) {
+                        pointer = position
+                        val direction = when {
+                            position.y < edgeScrollPx -> -1
+                            position.y > viewportHeight - edgeScrollPx -> 1
+                            else -> 0
+                        }
+                        if (direction == 0) {
+                            if (autoScrollDirection != 0) {
+                                autoScrollJob?.cancel()
+                                autoScrollJob = null
+                                autoScrollDirection = 0
+                            }
+                        } else if (direction != autoScrollDirection) {
+                            autoScrollJob?.cancel()
+                            autoScrollDirection = direction
+                            autoScrollJob = autoScrollScope.launch {
+                                while (isActive) {
+                                    val consumed = gridState.scrollBy(direction * 36f)
+                                    val index = indexAt(pointer)
+                                    if (index != null) paintRange(index)
+                                    if (consumed == 0f) delay(60) else delay(16)
+                                }
                             }
                         }
                     }
-                    for (i in start..end) {
-                        if (i !in entries.indices) continue
-                        if (!initialStates.containsKey(i)) initialStates[i] = isSelected(entries[i])
-                        if (isSelected(entries[i]) != desired) onToggleSelection(entries[i])
+                    paintRange(anchor)
+                    longPress.consume()
+                    updateAutoScroll(longPress.position)
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        val index = indexAt(change.position)
+                        if (index != null) paintRange(index)
+                        updateAutoScroll(change.position)
+                        change.consume()
                     }
-                    paintedRange = start..end
-                }
-                paintRange(anchor)
-                longPress.consume()
-                while (true) {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                    if (!change.pressed) break
-                    val index = indexAt(change.position)
-                    if (index != null) paintRange(index)
-                    change.consume()
+                    autoScrollJob?.cancel()
+                    autoScrollJob = null
                 }
             }
         }
@@ -1136,10 +1216,12 @@ private fun EmptyFolder(language: AppLanguage, searching: Boolean) {
 private fun FileListItem(entry: FileEntry, language: AppLanguage, compact: Boolean, selected: Boolean, selectionActive: Boolean, onOpenDirectory: (FileEntry) -> Unit, onOpenFile: (FileEntry) -> Unit, onToggleSelection: (FileEntry) -> Unit, onInfo: (FileEntry) -> Unit, showThumbnails: Boolean = false, thumbnailSource: (FileEntry) -> File? = { null }, onNeedThumbnail: (FileEntry) -> Unit = {}, thumbnailVersion: Int = 0, interactive: Boolean = true) {
     val icon = iconFor(entry)
     val container = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow
-    val selectionScale by animateFloatAsState(if (selected) 0.985f else 1f, animationSpec = spring(stiffness = Spring.StiffnessMediumLow), label = "listSelectionScale")
-    val itemShape = RoundedCornerShape(if (compact) 14.dp else 20.dp)
+    val baseCorner = if (compact) 14.dp else 20.dp
+    val selectionMorph = remember { Animatable(if (selected) 1f else 0f) }
+    LaunchedEffect(selected) { selectionMorph.animateTo(if (selected) 1f else 0f, tween(220)) }
+    val itemShape = (RoundedCornerShape(baseCorner).lerp(CircleShape, selectionMorph.value) as RoundedCornerShape)
     if (showThumbnails) LaunchedEffect(entry.uri, thumbnailVersion) { onNeedThumbnail(entry) }
-    val itemModifier = Modifier.fillMaxWidth().animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)).scale(selectionScale).clip(itemShape)
+    val itemModifier = Modifier.fillMaxWidth().animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)).clip(itemShape)
     val clickModifier = if (interactive) itemModifier.clickable { if (selectionActive || selected) onToggleSelection(entry) else if (entry.isDirectory) onOpenDirectory(entry) else onOpenFile(entry) } else itemModifier
     Surface(shape = itemShape, color = container, modifier = clickModifier) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp, vertical = if (compact) 7.dp else 11.dp)) {
@@ -1166,10 +1248,11 @@ private fun FileListItem(entry: FileEntry, language: AppLanguage, compact: Boole
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FileGridItem(entry: FileEntry, language: AppLanguage, selected: Boolean, selectionActive: Boolean, onOpenDirectory: (FileEntry) -> Unit, onOpenFile: (FileEntry) -> Unit, onToggleSelection: (FileEntry) -> Unit, onInfo: (FileEntry) -> Unit, showThumbnails: Boolean = false, thumbnailSource: (FileEntry) -> File? = { null }, onNeedThumbnail: (FileEntry) -> Unit = {}, thumbnailVersion: Int = 0) {
-    val selectionScale by animateFloatAsState(if (selected) 0.96f else 1f, animationSpec = spring(stiffness = Spring.StiffnessMediumLow), label = "gridSelectionScale")
-    val itemShape = RoundedCornerShape(16.dp)
+    val selectionMorph = remember { Animatable(if (selected) 1f else 0f) }
+    LaunchedEffect(selected) { selectionMorph.animateTo(if (selected) 1f else 0f, tween(220)) }
+    val itemShape = (RoundedCornerShape(16.dp).lerp(CircleShape, selectionMorph.value) as RoundedCornerShape)
     if (showThumbnails) LaunchedEffect(entry.uri, thumbnailVersion) { onNeedThumbnail(entry) }
-    ElevatedCard(shape = itemShape, colors = CardDefaults.elevatedCardColors(containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow), modifier = Modifier.fillMaxWidth().animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)).scale(selectionScale).clip(itemShape)) {
+    ElevatedCard(shape = itemShape, colors = CardDefaults.elevatedCardColors(containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow), modifier = Modifier.fillMaxWidth().animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)).clip(itemShape)) {
         Column(Modifier.padding(14.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 FileGlyph(iconFor(entry), entry.isDirectory, size = 36.dp, entry = entry, showThumbnails = showThumbnails, thumbnailFile = thumbnailSource(entry), versionKey = thumbnailVersion)
