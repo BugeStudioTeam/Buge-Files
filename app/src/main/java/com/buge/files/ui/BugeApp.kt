@@ -816,13 +816,23 @@ private fun BrowseScreen(
     }
     LaunchedEffect(pathKey) { onFabVisibilityChange(true) }
     val gridState = rememberLazyGridState()
+    val selectionActiveNow = rememberUpdatedState(selectionActive)
     val listDragSelectModifier = Modifier.pointerInput(entries, listState) {
         awaitPointerEventScope {
             while (true) {
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 val anchor = listState.layoutInfo.visibleItemsInfo.firstOrNull { down.position.y.toInt() in it.offset until it.offset + it.size }?.index ?: -1
                 if (anchor !in entries.indices) continue
-                val longPress = awaitLongPressOrCancellation(down.id) ?: continue
+                val longPress = awaitLongPressOrCancellation(down.id)
+                if (longPress == null) {
+                    val current = currentEvent.changes.firstOrNull { it.id == down.id }
+                    if (current != null && !current.pressed && (current.position - down.position).getDistance() <= viewConfiguration.touchSlop) {
+                        val entry = entries[anchor]
+                        if (selectionActiveNow.value || isSelected(entry)) onToggleSelection(entry)
+                        else if (entry.isDirectory) onOpenDirectory(entry) else onOpenFile(entry)
+                    }
+                    continue
+                }
                 val anchorSelected = isSelected(entries[anchor])
                 val desired = !anchorSelected
                 val initialStates = mutableMapOf<Int, Boolean>()
@@ -868,7 +878,16 @@ private fun BrowseScreen(
                 }?.index
                 val anchor = indexAt(down.position) ?: -1
                 if (anchor !in entries.indices) continue
-                val longPress = awaitLongPressOrCancellation(down.id) ?: continue
+                val longPress = awaitLongPressOrCancellation(down.id)
+                if (longPress == null) {
+                    val current = currentEvent.changes.firstOrNull { it.id == down.id }
+                    if (current != null && !current.pressed && (current.position - down.position).getDistance() <= viewConfiguration.touchSlop) {
+                        val entry = entries[anchor]
+                        if (selectionActiveNow.value || isSelected(entry)) onToggleSelection(entry)
+                        else if (entry.isDirectory) onOpenDirectory(entry) else onOpenFile(entry)
+                    }
+                    continue
+                }
                 val anchorSelected = isSelected(entries[anchor])
                 val desired = !anchorSelected
                 val initialStates = mutableMapOf<Int, Boolean>()
@@ -1059,7 +1078,7 @@ private fun BrowseScreen(
                 PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = onPullRefresh, modifier = Modifier.weight(1f)) {
                     LazyColumn(state = listState, modifier = Modifier.fillMaxSize().then(listDragSelectModifier), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(entries, key = { it.uri.toString() }) { entry ->
-                            FileListItem(entry, language, compact, isSelected(entry), selectionActive, openDirectoryAndSavePosition, onOpenFile, onToggleSelection, onInfo, showThumbnails = showThumbnails, thumbnailSource = viewModel::thumbnailSource, onNeedThumbnail = viewModel::loadThumbnail, thumbnailVersion = viewModel.thumbnailVersion)
+                            FileListItem(entry, language, compact, isSelected(entry), selectionActive, openDirectoryAndSavePosition, onOpenFile, onToggleSelection, onInfo, showThumbnails = showThumbnails, thumbnailSource = viewModel::thumbnailSource, onNeedThumbnail = viewModel::loadThumbnail, thumbnailVersion = viewModel.thumbnailVersion, interactive = false)
                         }
                     }
                 }
@@ -1114,13 +1133,15 @@ private fun EmptyFolder(language: AppLanguage, searching: Boolean) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FileListItem(entry: FileEntry, language: AppLanguage, compact: Boolean, selected: Boolean, selectionActive: Boolean, onOpenDirectory: (FileEntry) -> Unit, onOpenFile: (FileEntry) -> Unit, onToggleSelection: (FileEntry) -> Unit, onInfo: (FileEntry) -> Unit, showThumbnails: Boolean = false, thumbnailSource: (FileEntry) -> File? = { null }, onNeedThumbnail: (FileEntry) -> Unit = {}, thumbnailVersion: Int = 0) {
+private fun FileListItem(entry: FileEntry, language: AppLanguage, compact: Boolean, selected: Boolean, selectionActive: Boolean, onOpenDirectory: (FileEntry) -> Unit, onOpenFile: (FileEntry) -> Unit, onToggleSelection: (FileEntry) -> Unit, onInfo: (FileEntry) -> Unit, showThumbnails: Boolean = false, thumbnailSource: (FileEntry) -> File? = { null }, onNeedThumbnail: (FileEntry) -> Unit = {}, thumbnailVersion: Int = 0, interactive: Boolean = true) {
     val icon = iconFor(entry)
     val container = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow
     val selectionScale by animateFloatAsState(if (selected) 0.985f else 1f, animationSpec = spring(stiffness = Spring.StiffnessMediumLow), label = "listSelectionScale")
     val itemShape = RoundedCornerShape(if (compact) 14.dp else 20.dp)
     if (showThumbnails) LaunchedEffect(entry.uri, thumbnailVersion) { onNeedThumbnail(entry) }
-    Surface(shape = itemShape, color = container, modifier = Modifier.fillMaxWidth().animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)).scale(selectionScale).clip(itemShape).clickable { if (selectionActive || selected) onToggleSelection(entry) else if (entry.isDirectory) onOpenDirectory(entry) else onOpenFile(entry) }) {
+    val itemModifier = Modifier.fillMaxWidth().animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)).scale(selectionScale).clip(itemShape)
+    val clickModifier = if (interactive) itemModifier.clickable { if (selectionActive || selected) onToggleSelection(entry) else if (entry.isDirectory) onOpenDirectory(entry) else onOpenFile(entry) } else itemModifier
+    Surface(shape = itemShape, color = container, modifier = clickModifier) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp, vertical = if (compact) 7.dp else 11.dp)) {
             Box {
                 FileGlyph(icon, entry.isDirectory, entry = entry, showThumbnails = showThumbnails, thumbnailFile = thumbnailSource(entry), versionKey = thumbnailVersion)
@@ -1148,7 +1169,7 @@ private fun FileGridItem(entry: FileEntry, language: AppLanguage, selected: Bool
     val selectionScale by animateFloatAsState(if (selected) 0.96f else 1f, animationSpec = spring(stiffness = Spring.StiffnessMediumLow), label = "gridSelectionScale")
     val itemShape = RoundedCornerShape(16.dp)
     if (showThumbnails) LaunchedEffect(entry.uri, thumbnailVersion) { onNeedThumbnail(entry) }
-    ElevatedCard(shape = itemShape, colors = CardDefaults.elevatedCardColors(containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow), modifier = Modifier.fillMaxWidth().animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)).scale(selectionScale).clip(itemShape).clickable { if (selectionActive || selected) onToggleSelection(entry) else if (entry.isDirectory) onOpenDirectory(entry) else onOpenFile(entry) }) {
+    ElevatedCard(shape = itemShape, colors = CardDefaults.elevatedCardColors(containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow), modifier = Modifier.fillMaxWidth().animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)).scale(selectionScale).clip(itemShape)) {
         Column(Modifier.padding(14.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 FileGlyph(iconFor(entry), entry.isDirectory, size = 36.dp, entry = entry, showThumbnails = showThumbnails, thumbnailFile = thumbnailSource(entry), versionKey = thumbnailVersion)
@@ -1488,8 +1509,7 @@ private fun StorageRing(categories: List<StorageCategory>, total: Long, modifier
         categories.filter { it.value > 0L }.forEach { category ->
             val sweep = category.value.toFloat() / total.toFloat() * 360f * progress
             if (sweep <= minimumGap) {
-                val drawSweep = minimumGap + 2f
-                drawArc(category.color, start + (sweep - drawSweep) / 2f, drawSweep, false, topLeft, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
+                drawArc(category.color, start, sweep, false, topLeft, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
             } else {
                 val gap = (sweep * 0.15f).coerceIn(minimumGap, 12f)
                 drawArc(category.color, start + gap / 2f, (sweep - gap).coerceAtLeast(0f), false, topLeft, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
