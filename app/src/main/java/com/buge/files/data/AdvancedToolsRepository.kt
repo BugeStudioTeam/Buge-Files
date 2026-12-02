@@ -159,6 +159,49 @@ class AdvancedToolsRepository(private val context: Context) {
         }
     }
 
+    suspend fun repackArchive(directoryUri: Uri, archiveUri: Uri): OperationResult = withContext(Dispatchers.IO) {
+        val root = directoryUri.path?.let(::File)?.takeIf { it.isDirectory } ?: return@withContext OperationResult(false, "Archive folder is unavailable")
+        var temporary: File? = null
+        try {
+            val output: OutputStream = if (archiveUri.scheme == ContentResolver.SCHEME_FILE) {
+                val target = archiveUri.path?.let(::File) ?: return@withContext OperationResult(false, "Archive is unavailable")
+                val temp = File(target.parentFile, ".${target.name}.buge-repack")
+                temporary = temp
+                FileOutputStream(temp)
+            } else {
+                resolver.openOutputStream(archiveUri, "wt") ?: return@withContext OperationResult(false, "Could not write archive")
+            }
+            ZipOutputStream(BufferedOutputStream(output)).use { zip -> addDirectoryToZip(root, root, zip, "") }
+            temporary?.let { temp ->
+                val target = File(archiveUri.path.orEmpty())
+                if (target.exists()) target.delete()
+                if (!temp.renameTo(target)) {
+                    temp.delete()
+                    return@withContext OperationResult(false, "Could not save archive")
+                }
+            }
+            OperationResult(true, "Archive updated")
+        } catch (error: Exception) {
+            temporary?.delete()
+            OperationResult(false, "Could not update archive: ${error.message.orEmpty().take(90)}")
+        }
+    }
+
+    private fun addDirectoryToZip(root: File, current: File, zip: ZipOutputStream, basePath: String) {
+        current.listFiles().orEmpty().forEach { child ->
+            val path = if (basePath.isEmpty()) child.name else "$basePath/${child.name}"
+            if (child.isDirectory) {
+                zip.putNextEntry(ZipEntry("$path/"))
+                zip.closeEntry()
+                addDirectoryToZip(root, child, zip, path)
+            } else {
+                zip.putNextEntry(ZipEntry(path))
+                FileInputStream(child).use { input -> input.copyTo(zip) }
+                zip.closeEntry()
+            }
+        }
+    }
+
     suspend fun sha256(uri: Uri): String? = withContext(Dispatchers.IO) {
         try {
             val digest = MessageDigest.getInstance("SHA-256")
