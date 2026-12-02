@@ -721,7 +721,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
             var failed = 0
             archives.forEach { archive ->
                 val local = if (needsMaterialize(archive)) materialize(archive) ?: archive else archive
-                val result = advancedToolsRepository.extractZip(local.uri, destination)
+                val result = advancedToolsRepository.extractArchive(local.uri, destination)
                 if (result.success) extracted++ else failed++
             }
             isLoading = false
@@ -731,14 +731,14 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun compressSelected(archiveName: String) {
+    fun compressSelected(archiveName: String, options: ArchiveOptions) {
         val items = selectedEntries()
         if (items.isEmpty()) return
-        enqueueTask(TaskType.COMPRESS, items, archiveName)
+        enqueueTask(TaskType.COMPRESS, items, archiveName, options)
     }
 
-    private fun enqueueTask(type: TaskType, items: List<FileEntry>, archiveName: String? = null) {
-        val task = FileTask(id = nextTaskId++, type = type, entries = items, archiveName = archiveName)
+    private fun enqueueTask(type: TaskType, items: List<FileEntry>, archiveName: String? = null, options: ArchiveOptions? = null) {
+        val task = FileTask(id = nextTaskId++, type = type, entries = items, archiveName = archiveName, archiveOptions = options)
         _tasks.value = _tasks.value + task
         activeTaskId = task.id
         clearSelection()
@@ -775,7 +775,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
             val directory = File(getApplication<Application>().cacheDir, "archives/${entry.uri.hashCode()}")
             directory.deleteRecursively()
             directory.mkdirs()
-            val result = advancedToolsRepository.extractZip(source.uri, Uri.fromFile(directory))
+            val result = advancedToolsRepository.extractArchive(source.uri, Uri.fromFile(directory))
             isLoading = false
             if (!result.success) {
                 showMessage(result.message)
@@ -877,9 +877,9 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
             updateTask(task.id) { it.copy(state = TaskState.RUNNING) }
             isLoading = true
             val prepared = task.entries.map { entry ->
-                if (fileRepository.needsElevation(entry.uri)) materialize(entry) ?: entry else entry
+                if (fileRepository.needsElevation(entry.uri) || entry.uri.scheme == ContentResolver.SCHEME_CONTENT) materialize(entry) ?: entry else entry
             }
-            val result = advancedToolsRepository.compressToZip(prepared, destination, task.archiveName.orEmpty())
+            val result = advancedToolsRepository.compressArchive(prepared, destination, task.archiveName.orEmpty(), task.archiveOptions ?: ArchiveOptions())
             isLoading = false
             taskRunning = false
             showMessage(result.message)
@@ -1014,6 +1014,16 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
             target.delete()
             if (!fileRepository.copyToLocalCopy(entry.uri, target)) return null
             return entry.copy(uri = Uri.fromFile(target))
+        }
+        if (entry.uri.scheme == ContentResolver.SCHEME_CONTENT) {
+            val target = File(app.cacheDir, safeName)
+            val copied = runCatching {
+                getApplication<Application>().contentResolver.openInputStream(entry.uri)?.use { input ->
+                    target.outputStream().use { output -> input.copyTo(output) }
+                }
+                target.exists()
+            }.getOrDefault(false)
+            return if (copied) entry.copy(uri = Uri.fromFile(target)) else null
         }
         if (!SmbUri.isSmb(entry.uri)) return entry
         val target = File(app.cacheDir, safeName)
