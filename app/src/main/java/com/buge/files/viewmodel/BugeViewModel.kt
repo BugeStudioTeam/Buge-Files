@@ -32,7 +32,7 @@ import rikka.shizuku.Shizuku
 
 data class BrowseScrollPosition(val index: Int, val offset: Int)
 
-private data class ArchiveReturn(val root: RootLocation?, val path: List<RootLocation>)
+private data class ArchiveReturn(val root: RootLocation?, val path: List<RootLocation>, val archiveUri: Uri? = null, val directoryUri: Uri? = null)
 
 class BugeViewModel(application: Application) : AndroidViewModel(application) {
     private val _settings = MutableStateFlow(AppSettings())
@@ -141,6 +141,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
     var message by mutableStateOf<String?>(null)
         private set
     var pendingInfo by mutableStateOf<FileEntry?>(null)
+    var archivePasswordTarget by mutableStateOf<FileEntry?>(null)
         private set
 
     fun browseScrollPosition(path: List<RootLocation>): BrowseScrollPosition? =
@@ -407,7 +408,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
             preferDirect && direct != null -> selectRoot(direct)
             current == null && locations.isNotEmpty() -> selectRoot(locations.first())
             current != null && locations.none { it.uri == current.uri } -> {
-                archiveStack.clear()
+                flushArchives()
                 _currentRoot.value = locations.firstOrNull()
                 navigationPath = locations.firstOrNull()?.let { listOf(it) }.orEmpty()
                 refresh()
@@ -424,7 +425,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         returnDestination = null
         lastLeftUri = null
         navigationDirection = NavigationDirection.FORWARD
-        archiveStack.clear()
+        flushArchives()
         _currentRoot.value = location
         navigationPath = listOf(location)
         selection = emptySet()
@@ -437,7 +438,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         returnDestination = AppDestination.FAVORITES
         lastLeftUri = null
         navigationDirection = NavigationDirection.FORWARD
-        archiveStack.clear()
+        flushArchives()
         destination = AppDestination.BROWSE
         val owner = owningRoot(location.uri)
         val rootUri = owner?.uri ?: location.uri
@@ -542,7 +543,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
     fun updateSearch(query: String) {
         searchQuery = query
         if (query.isBlank()) { _searchResults.value = emptyList(); return }
-        val root = _currentRoot.value ?: return
+        val root = navigationPath.lastOrNull() ?: _currentRoot.value ?: return
         _searchResults.value = emptyList()
         loadingJob?.cancel()
         loadingJob = viewModelScope.launch {
@@ -721,7 +722,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
             var failed = 0
             archives.forEach { archive ->
                 val local = if (needsMaterialize(archive)) materialize(archive) ?: archive else archive
-                val result = advancedToolsRepository.extractZip(local.uri, destination)
+                val result = advancedToolsRepository.extractArchive(local.uri, destination)
                 if (result.success) extracted++ else failed++
             }
             isLoading = false
@@ -731,14 +732,14 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun compressSelected(archiveName: String) {
+    fun compressSelected(archiveName: String, options: ArchiveOptions) {
         val items = selectedEntries()
         if (items.isEmpty()) return
-        enqueueTask(TaskType.COMPRESS, items, archiveName)
+        enqueueTask(TaskType.COMPRESS, items, archiveName, options)
     }
 
-    private fun enqueueTask(type: TaskType, items: List<FileEntry>, archiveName: String? = null) {
-        val task = FileTask(id = nextTaskId++, type = type, entries = items, archiveName = archiveName)
+    private fun enqueueTask(type: TaskType, items: List<FileEntry>, archiveName: String? = null, options: ArchiveOptions? = null) {
+        val task = FileTask(id = nextTaskId++, type = type, entries = items, archiveName = archiveName, archiveOptions = options)
         _tasks.value = _tasks.value + task
         activeTaskId = task.id
         clearSelection()
@@ -763,8 +764,9 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         _tasks.value = _tasks.value.map { if (it.id == id) transform(it) else it }
     }
 
-    fun openArchive(entry: FileEntry) {
+    fun openArchive(entry: FileEntry, password: String = "") {
         viewModelScope.launch {
+            archivePasswordTarget = null
             isLoading = true
             val source = materialize(entry)
             if (source == null) {
@@ -775,14 +777,14 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
             val directory = File(getApplication<Application>().cacheDir, "archives/${entry.uri.hashCode()}")
             directory.deleteRecursively()
             directory.mkdirs()
-            val result = advancedToolsRepository.extractZip(source.uri, Uri.fromFile(directory))
+            val result = advancedToolsRepository.extractArchive(source.uri, Uri.fromFile(directory), password)
             isLoading = false
             if (!result.success) {
-                showMessage(result.message)
+                if (password.isBlank()) archivePasswordTarget = entry else showMessage(result.message)
                 return@launch
             }
             navigationDirection = NavigationDirection.FORWARD
-            archiveStack.addLast(ArchiveReturn(_currentRoot.value, navigationPath))
+            archiveStack.addLast(ArchiveReturn(_currentRoot.value, navigationPath, source.uri, Uri.fromFile(directory)))
             val location = RootLocation(Uri.fromFile(directory), entry.name)
             _currentRoot.value = location
             navigationPath = listOf(location)
@@ -794,6 +796,16 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun cancelArchivePassword() {
+        archivePasswordTarget = null
+    }
+
+    fun openArchiveWithPassword(password: String) {
+        val target = archivePasswordTarget ?: return
+        archivePasswordTarget = null
+        openArchive(target, password)
+    }
+
     fun hasReturnDestination(): Boolean = returnDestination != null
 
     fun leaveBrowseToPrevious(): Boolean {
@@ -803,12 +815,23 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         return true
     }
 
+    private fun repackArchive(state: ArchiveReturn) {
+        val archiveUri = state.archiveUri ?: return
+        val directoryUri = state.directoryUri ?: return
+        viewModelScope.launch { advancedToolsRepository.repackArchive(directoryUri, archiveUri) }
+    }
+
+    private fun flushArchives() {
+        while (archiveStack.isNotEmpty()) repackArchive(archiveStack.removeLast())
+    }
+
     fun isInsideArchive(): Boolean = archiveStack.isNotEmpty() && navigationPath.size == 1
 
     fun leaveArchive(): Boolean {
         if (archiveStack.isEmpty()) return false
         navigationDirection = NavigationDirection.BACK
         val state = archiveStack.removeLast()
+        repackArchive(state)
         _currentRoot.value = state.root
         navigationPath = state.path
         selection = emptySet()
@@ -866,9 +889,9 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
             updateTask(task.id) { it.copy(state = TaskState.RUNNING) }
             isLoading = true
             val prepared = task.entries.map { entry ->
-                if (fileRepository.needsElevation(entry.uri)) materialize(entry) ?: entry else entry
+                if (fileRepository.needsElevation(entry.uri) || entry.uri.scheme == ContentResolver.SCHEME_CONTENT) materialize(entry) ?: entry else entry
             }
-            val result = advancedToolsRepository.compressToZip(prepared, destination, task.archiveName.orEmpty())
+            val result = advancedToolsRepository.compressArchive(prepared, destination, task.archiveName.orEmpty(), task.archiveOptions ?: ArchiveOptions())
             isLoading = false
             taskRunning = false
             showMessage(result.message)
@@ -1003,6 +1026,16 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
             target.delete()
             if (!fileRepository.copyToLocalCopy(entry.uri, target)) return null
             return entry.copy(uri = Uri.fromFile(target))
+        }
+        if (entry.uri.scheme == ContentResolver.SCHEME_CONTENT) {
+            val target = File(app.cacheDir, safeName)
+            val copied = runCatching {
+                getApplication<Application>().contentResolver.openInputStream(entry.uri)?.use { input ->
+                    target.outputStream().use { output -> input.copyTo(output) }
+                }
+                target.exists()
+            }.getOrDefault(false)
+            return if (copied) entry.copy(uri = Uri.fromFile(target)) else null
         }
         if (!SmbUri.isSmb(entry.uri)) return entry
         val target = File(app.cacheDir, safeName)

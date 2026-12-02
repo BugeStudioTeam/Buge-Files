@@ -7,6 +7,7 @@ package com.buge.files
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
@@ -98,6 +99,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
 import androidx.compose.material.icons.outlined.FileOpen
 import androidx.compose.material.icons.outlined.Folder
@@ -162,6 +164,7 @@ import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SearchBarState
 import androidx.compose.material3.SearchBarValue
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.ToggleFloatingActionButton
 import androidx.compose.material3.SnackbarHostState
@@ -192,6 +195,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -218,6 +222,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -254,6 +259,7 @@ fun BugeApp(
     onOpenFile: (FileEntry) -> Unit,
     onOpenWith: (FileEntry) -> Unit = onOpenFile,
     onOpenWithType: (FileEntry, String) -> Unit = { entry, _ -> onOpenFile(entry) },
+    onOpenWithPackage: (FileEntry, String, String) -> Unit = { entry, _, _ -> onOpenFile(entry) },
     onInstallApk: (FileEntry) -> Unit,
     onShareFiles: (List<FileEntry>) -> Unit,
     pickOnly: Boolean = false,
@@ -289,6 +295,7 @@ fun BugeApp(
     var renameTarget by remember { mutableStateOf<FileEntry?>(null) }
     var bulkRenameRequest by remember { mutableStateOf(false) }
     var openAsTarget by remember { mutableStateOf<FileEntry?>(null) }
+    var openAsMime by remember { mutableStateOf<String?>(null) }
     var deleteRequest by remember { mutableStateOf<List<FileEntry>?>(null) }
     val selected = viewModel.selectedEntries()
     val context = LocalContext.current
@@ -384,14 +391,14 @@ fun BugeApp(
                             },
                             onCompress = { showCompress = true },
                             onShare = { onShareFiles(selected) },
-                            onDelete = { deleteRequest = selected },
+                            onDelete = { deleteRequest = viewModel.selectedEntries() },
                             canFavorite = selected.any { !it.isDirectory },
                             onFavorite = { selected.filterNot { it.isDirectory }.forEach(viewModel::toggleFileFavorite) },
                             canExtract = selected.any { it.isZipContainer() },
                             onExtract = viewModel::extractSelected,
                             canOpenWith = selected.size == 1,
                             onOpenWith = { selected.singleOrNull()?.let(onOpenWith) },
-                            onOpenAs = { openAsTarget = selected.singleOrNull() },
+                            onOpenAs = { openAsTarget = selected.singleOrNull(); openAsMime = null },
                             rootMenuExpanded = showRootMenu,
                             onAddLocation = onRequestFolder,
                             onAddSmb = { showRootMenu = false; viewModel.showSmbDialog() },
@@ -539,9 +546,11 @@ fun BugeApp(
             }
         }
         if (showCompress) {
-            NameDialog(language.t("compress"), language.t("archive_name"), language, initialValue = "Buge Archive.zip", confirmLabel = language.t("compress"), onDismiss = { showCompress = false }) {
-                viewModel.compressSelected(it); showCompress = false
-            }
+            CompressArchiveDialog(
+                language = language,
+                onDismiss = { showCompress = false },
+                onConfirm = { name, options -> viewModel.compressSelected(name, options); showCompress = false }
+            )
         }
         if (showCreateFolder) {
             NameDialog(language.t("new_folder"), language.t("folder_name"), language, onDismiss = { showCreateFolder = false }) {
@@ -559,53 +568,100 @@ fun BugeApp(
             }
         }
         openAsTarget?.let { target ->
-            val types = listOf(
-                OpenAsType("Text", "text/plain", Icons.Outlined.Description, "Plain text and source code"),
-                OpenAsType("Image", "image/*", Icons.Outlined.Image, "Photos and pictures"),
-                OpenAsType("Video", "video/*", Icons.Outlined.VideoFile, "Movies and video clips"),
-                OpenAsType("Audio", "audio/*", Icons.Outlined.AudioFile, "Music and sound files"),
-                OpenAsType("Archive", "application/zip", Icons.Outlined.Archive, "ZIP and compressed files"),
-                OpenAsType("Any", "*/*", Icons.Outlined.FileOpen, "Let another app decide")
-            )
+            val mime = openAsMime
             AlertDialog(
-                onDismissRequest = { openAsTarget = null },
-                title = { Text(language.t("open_as")) },
+                onDismissRequest = { openAsTarget = null; openAsMime = null },
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (mime != null) {
+                            IconButton(onClick = { openAsMime = null }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, null) }
+                        }
+                        Text(language.t("open_as"))
+                    }
+                },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        types.forEach { type ->
-                            val typeShape = RoundedCornerShape(16.dp)
-                            Surface(shape = typeShape, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().clip(typeShape).clickable {
-                                openAsTarget = null
-                                onOpenWithType(target, type.mime)
-                            }) {
-                                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(40.dp)) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(type.icon, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(22.dp))
+                    if (mime == null) {
+                        val categories = listOf(
+                            OpenAsCategory("Text", "text/plain", Icons.Outlined.Description, "Plain text and source code"),
+                            OpenAsCategory("Image", "image/*", Icons.Outlined.Image, "Photos and pictures"),
+                            OpenAsCategory("Video", "video/*", Icons.Outlined.VideoFile, "Movies and video clips"),
+                            OpenAsCategory("Audio", "audio/*", Icons.Outlined.AudioFile, "Music and sound files"),
+                            OpenAsCategory("Archive", "application/zip", Icons.Outlined.Archive, "ZIP and compressed files"),
+                            OpenAsCategory("Any", "*/*", Icons.Outlined.FileOpen, "Let another app decide")
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            categories.forEach { category ->
+                                val shape = RoundedCornerShape(16.dp)
+                                Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().clip(shape).clickable { openAsMime = category.mime }) {
+                                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(40.dp)) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(category.icon, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(22.dp))
+                                            }
+                                        }
+                                        Spacer(Modifier.width(12.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(category.label, style = MaterialTheme.typography.titleMedium)
+                                            Text(category.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
-                                    Spacer(Modifier.width(12.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text(type.label, style = MaterialTheme.typography.titleMedium)
-                                        Text(type.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    } else {
+                        val apps = remember(target.uri, mime) {
+                            val manager = context.packageManager
+                            val intent = Intent(Intent.ACTION_VIEW).apply { type = mime }
+                            manager.queryIntentActivities(intent, 0)
+                                .mapNotNull { info ->
+                                    val packageName = info.activityInfo?.packageName ?: return@mapNotNull null
+                                    if (packageName == context.packageName) return@mapNotNull null
+                                    val icon = runCatching { info.loadIcon(manager).toBitmap(96, 96).asImageBitmap() }.getOrNull()
+                                    OpenWithApp(packageName, info.loadLabel(manager).toString(), icon)
+                                }
+                                .distinctBy { it.packageName }
+                                .sortedBy { it.label.lowercase() }
+                        }
+                        if (apps.isEmpty()) {
+                            Text("No apps found", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        } else {
+                            LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.heightIn(max = 420.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(apps, key = { it.packageName }) { app ->
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable {
+                                            openAsTarget = null
+                                            openAsMime = null
+                                            onOpenWithPackage(target, app.packageName, mime)
+                                        }.padding(8.dp)
+                                    ) {
+                                        if (app.icon != null) {
+                                            androidx.compose.foundation.Image(bitmap = app.icon, contentDescription = app.label, modifier = Modifier.size(48.dp))
+                                        } else {
+                                            Icon(Icons.Outlined.FileOpen, null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
+                                        }
+                                        Spacer(Modifier.height(6.dp))
+                                        Text(app.label, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                                     }
                                 }
                             }
                         }
                     }
                 },
-                confirmButton = { TextButton(onClick = { openAsTarget = null }) { Text(language.t("cancel")) } }
+                confirmButton = { TextButton(onClick = { openAsTarget = null; openAsMime = null }) { Text(language.t("cancel")) } }
             )
         }
         deleteRequest?.let { targets ->
-            AlertDialog(
-                onDismissRequest = { deleteRequest = null },
-                icon = { Icon(Icons.Outlined.DeleteOutline, null) },
-                title = { Text(language.t("delete")) },
-                text = { Text(if (targets.size == 1) "${targets.first().name}" else "${targets.size} ${language.t("items")}") },
-                confirmButton = { TextButton(onClick = { viewModel.delete(targets); deleteRequest = null }) { Text(language.t("delete")) } },
-                dismissButton = { TextButton(onClick = { deleteRequest = null }) { Text(language.t("cancel")) } }
-            )
+            if (targets.isNotEmpty()) {
+                AlertDialog(
+                    onDismissRequest = { deleteRequest = null },
+                    icon = { Icon(Icons.Outlined.DeleteOutline, null) },
+                    title = { Text(language.t("delete")) },
+                    text = { Text(if (targets.size == 1) targets.first().name else "${targets.size} ${language.t("items")}") },
+                    confirmButton = { TextButton(onClick = { viewModel.delete(targets); deleteRequest = null }) { Text(language.t("delete")) } },
+                    dismissButton = { TextButton(onClick = { deleteRequest = null }) { Text(language.t("cancel")) } }
+                )
+            }
         }
         viewModel.apkTarget?.let { file ->
             ApkInspectorSheet(
@@ -656,6 +712,13 @@ fun BugeApp(
                 onShare = { onShareFiles(listOf(file)) },
                 onRename = { renameTarget = file; viewModel.dismissInfo() },
                 onDelete = { deleteRequest = listOf(file); viewModel.dismissInfo() }
+            )
+        }
+        if (viewModel.archivePasswordTarget != null) {
+            ArchivePasswordDialog(
+                language = language,
+                onDismiss = viewModel::cancelArchivePassword,
+                onConfirm = viewModel::openArchiveWithPassword
             )
         }
         if (viewModel.updateDialogVisible) {
@@ -720,6 +783,7 @@ private fun BugeTopBar(
                     IconButton(onClick = onSelectAll) { Icon(Icons.Outlined.SelectAll, language.t("select_all")) }
                     IconButton(onClick = onCopy) { Icon(Icons.Outlined.ContentCopy, language.t("copy")) }
                     IconButton(onClick = onCut) { Icon(Icons.Outlined.ContentCut, language.t("cut")) }
+                    IconButton(onClick = onDelete) { Icon(Icons.Outlined.DeleteOutline, language.t("delete")) }
                     Box {
                         IconButton(onClick = { selectionMenu = true }) { Icon(Icons.Outlined.MoreVert, language.t("details")) }
                         DropdownMenu(expanded = selectionMenu, onDismissRequest = { selectionMenu = false }) {
@@ -1284,7 +1348,8 @@ private fun DirectStoragePermissionScreen(modifier: Modifier, language: AppLangu
     }
 }
 
-private data class OpenAsType(val label: String, val mime: String, val icon: ImageVector, val description: String)
+private data class OpenWithApp(val packageName: String, val label: String, val icon: ImageBitmap?)
+private data class OpenAsCategory(val label: String, val mime: String, val icon: ImageVector, val description: String)
 
 @Composable
 private fun SearchLoadingState(language: AppLanguage) {
@@ -2334,6 +2399,22 @@ private fun <T> ChoiceRow(values: List<Pair<T, String>>, selected: T, onSelect: 
 }
 
 @Composable
+private fun BugeSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, enabled: Boolean = true) {
+    Switch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        enabled = enabled,
+        thumbContent = {
+            Icon(
+                imageVector = if (checked) Icons.Filled.Check else Icons.Filled.Close,
+                contentDescription = null,
+                modifier = Modifier.size(SwitchDefaults.IconSize)
+            )
+        }
+    )
+}
+
+@Composable
 private fun SettingSwitch(label: String, checked: Boolean, index: Int, count: Int, enabled: Boolean = true, icon: ImageVector? = null, supportingText: String? = null, onChange: (Boolean) -> Unit) {
     val interactionSource = remember { MutableInteractionSource() }
     val shape = pressedGroupShape(index, count, interactionSource)
@@ -2350,18 +2431,7 @@ private fun SettingSwitch(label: String, checked: Boolean, index: Int, count: In
                 Text(label, style = MaterialTheme.typography.titleMedium, color = labelColor)
                 if (supportingText != null) Text(supportingText, style = MaterialTheme.typography.bodySmall, color = supportColor)
             }
-            Switch(
-                checked = checked,
-                onCheckedChange = null,
-                enabled = enabled,
-                thumbContent = {
-                    Icon(
-                        imageVector = if (checked) Icons.Filled.Check else Icons.Filled.Close,
-                        contentDescription = null,
-                        modifier = Modifier.size(SwitchDefaults.IconSize)
-                    )
-                }
-            )
+            BugeSwitch(checked = checked, onCheckedChange = null, enabled = enabled)
         }
     }
 }
@@ -2483,9 +2553,95 @@ private fun sortLabel(language: AppLanguage, option: SortOption): String = when 
 
 
 @Composable
+private fun CompressArchiveDialog(language: AppLanguage, onDismiss: () -> Unit, onConfirm: (String, ArchiveOptions) -> Unit) {
+    var name by remember { mutableStateOf("Archive") }
+    var format by remember { mutableStateOf(ArchiveFormat.SEVEN_ZIP) }
+    var level by remember { mutableStateOf(5f) }
+    var method by remember { mutableStateOf(ArchiveMethod.LZMA2) }
+    var password by remember { mutableStateOf("") }
+    var solid by remember { mutableStateOf(true) }
+    var encryptNames by remember { mutableStateOf(false) }
+    val methods = when (format) {
+        ArchiveFormat.SEVEN_ZIP -> listOf(ArchiveMethod.LZMA2, ArchiveMethod.LZMA, ArchiveMethod.BZIP2, ArchiveMethod.COPY)
+        ArchiveFormat.ZIP -> listOf(ArchiveMethod.DEFLATE, ArchiveMethod.BZIP2, ArchiveMethod.COPY)
+        else -> listOf(ArchiveMethod.COPY)
+    }
+    LaunchedEffect(format) { if (method !in methods) method = methods.first() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(language.t("compress")) },
+        text = {
+            Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(language.t("archive_name")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Text("Format", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ArchiveFormat.entries.forEach { option ->
+                        FilterChip(selected = format == option, onClick = { format = option }, label = { Text(option.extension.uppercase()) })
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Compression level", style = MaterialTheme.typography.labelLarge)
+                    Text(level.toInt().toString(), style = MaterialTheme.typography.labelLarge)
+                }
+                Slider(value = level, onValueChange = { level = it }, valueRange = 0f..9f, steps = 8)
+                Text("Method", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    methods.forEach { option ->
+                        FilterChip(selected = method == option, onClick = { method = option }, label = { Text(option.value.uppercase()) })
+                    }
+                }
+                if (format == ArchiveFormat.SEVEN_ZIP || format == ArchiveFormat.ZIP) {
+                    OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text("Password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                }
+                if (format == ArchiveFormat.SEVEN_ZIP) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Solid archive", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        BugeSwitch(checked = solid, onCheckedChange = { solid = it })
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Encrypt file names", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        BugeSwitch(checked = encryptNames, onCheckedChange = { encryptNames = it }, enabled = password.isNotBlank())
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(name.trim(), ArchiveOptions(format, level.toInt(), method, password, encryptNames, solid)) }, enabled = name.isNotBlank()) {
+                Text(language.t("create"))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(language.t("cancel")) } }
+    )
+}
+
+@Composable
 private fun NameDialog(title: String, hint: String, language: AppLanguage, initialValue: String = "", confirmLabel: String = language.t("create"), onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
     var value by remember { mutableStateOf(initialValue) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = { OutlinedTextField(value = value, onValueChange = { value = it }, label = { Text(hint) }, singleLine = true) }, confirmButton = { TextButton(onClick = { onConfirm(value.trim()) }, enabled = value.trim().isNotEmpty()) { Text(confirmLabel) } }, dismissButton = { TextButton(onClick = onDismiss) { Text(language.t("cancel")) } })
+}
+
+@Composable
+private fun ArchivePasswordDialog(language: AppLanguage, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+    var password by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Password") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("This archive is password protected", style = MaterialTheme.typography.bodyMedium)
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("Password") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { onConfirm(password) }, enabled = password.isNotEmpty()) { Text("Open") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(language.t("cancel")) } }
+    )
 }
 
 @Composable
