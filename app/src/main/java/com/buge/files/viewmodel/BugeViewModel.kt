@@ -143,7 +143,6 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
     var pendingInfo by mutableStateOf<FileEntry?>(null)
     var archivePasswordTarget by mutableStateOf<FileEntry?>(null)
         private set
-        private set
 
     fun browseScrollPosition(path: List<RootLocation>): BrowseScrollPosition? =
         browseScrollPositions[browsePathKey(path)]
