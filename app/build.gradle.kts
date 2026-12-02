@@ -106,5 +106,6 @@ dependencies {
     implementation(libs.smbj)
     implementation(libs.androidx.security.crypto)
     implementation(libs.appiconloader)
+    implementation(libs.p7zip)
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
