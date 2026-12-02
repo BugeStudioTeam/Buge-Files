@@ -164,6 +164,7 @@ import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SearchBarState
 import androidx.compose.material3.SearchBarValue
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.ToggleFloatingActionButton
 import androidx.compose.material3.SnackbarHostState
@@ -221,6 +222,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -544,9 +546,11 @@ fun BugeApp(
             }
         }
         if (showCompress) {
-            NameDialog(language.t("compress"), language.t("archive_name"), language, initialValue = "Archive.zip", confirmLabel = language.t("compress"), onDismiss = { showCompress = false }) {
-                viewModel.compressSelected(it); showCompress = false
-            }
+            CompressArchiveDialog(
+                language = language,
+                onDismiss = { showCompress = false },
+                onConfirm = { name, options -> viewModel.compressSelected(name, options); showCompress = false }
+            )
         }
         if (showCreateFolder) {
             NameDialog(language.t("new_folder"), language.t("folder_name"), language, onDismiss = { showCreateFolder = false }) {
@@ -2535,6 +2539,68 @@ private fun sortLabel(language: AppLanguage, option: SortOption): String = when 
     SortOption.TYPE -> language.t("sort_type")
 }
 
+
+@Composable
+private fun CompressArchiveDialog(language: AppLanguage, onDismiss: () -> Unit, onConfirm: (String, ArchiveOptions) -> Unit) {
+    var name by remember { mutableStateOf("Archive") }
+    var format by remember { mutableStateOf(ArchiveFormat.SEVEN_ZIP) }
+    var level by remember { mutableStateOf(5f) }
+    var method by remember { mutableStateOf(ArchiveMethod.LZMA2) }
+    var password by remember { mutableStateOf("") }
+    var solid by remember { mutableStateOf(true) }
+    var encryptNames by remember { mutableStateOf(false) }
+    val methods = when (format) {
+        ArchiveFormat.SEVEN_ZIP -> listOf(ArchiveMethod.LZMA2, ArchiveMethod.LZMA, ArchiveMethod.BZIP2, ArchiveMethod.COPY)
+        ArchiveFormat.ZIP -> listOf(ArchiveMethod.DEFLATE, ArchiveMethod.BZIP2, ArchiveMethod.COPY)
+        else -> listOf(ArchiveMethod.COPY)
+    }
+    LaunchedEffect(format) { if (method !in methods) method = methods.first() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(language.t("compress")) },
+        text = {
+            Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(language.t("archive_name")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Text("Format", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ArchiveFormat.entries.forEach { option ->
+                        FilterChip(selected = format == option, onClick = { format = option }, label = { Text(option.extension.uppercase()) })
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Compression level", style = MaterialTheme.typography.labelLarge)
+                    Text(level.toInt().toString(), style = MaterialTheme.typography.labelLarge)
+                }
+                Slider(value = level, onValueChange = { level = it }, valueRange = 0f..9f, steps = 8)
+                Text("Method", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    methods.forEach { option ->
+                        FilterChip(selected = method == option, onClick = { method = option }, label = { Text(option.value.uppercase()) })
+                    }
+                }
+                if (format == ArchiveFormat.SEVEN_ZIP || format == ArchiveFormat.ZIP) {
+                    OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text("Password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Solid archive", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        Switch(checked = solid, onCheckedChange = { solid = it })
+                    }
+                }
+                if (format == ArchiveFormat.SEVEN_ZIP) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Encrypt file names", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        Switch(checked = encryptNames, onCheckedChange = { encryptNames = it }, enabled = password.isNotBlank())
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(name.trim(), ArchiveOptions(format, level.toInt(), method, password, encryptNames, solid)) }, enabled = name.isNotBlank()) {
+                Text(language.t("create"))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(language.t("cancel")) } }
+    )
+}
 
 @Composable
 private fun NameDialog(title: String, hint: String, language: AppLanguage, initialValue: String = "", confirmLabel: String = language.t("create"), onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
