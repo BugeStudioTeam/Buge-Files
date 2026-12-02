@@ -187,6 +187,9 @@ class AdvancedToolsRepository(private val context: Context) {
         if (format in setOf(ArchiveFormat.GZIP, ArchiveFormat.XZ, ArchiveFormat.BZIP2) && sources.size != 1) {
             return@withContext OperationResult(false, "This format supports one file")
         }
+        if (format in setOf(ArchiveFormat.TAR, ArchiveFormat.GZIP, ArchiveFormat.XZ, ArchiveFormat.BZIP2)) {
+            return@withContext compressFallback(entries, destinationUri, name, options)
+        }
         var temporary: File? = null
         var documentOutput: DocumentFile? = null
         try {
