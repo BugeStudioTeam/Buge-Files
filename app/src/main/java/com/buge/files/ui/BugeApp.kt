@@ -560,21 +560,36 @@ fun BugeApp(
         }
         openAsTarget?.let { target ->
             val types = listOf(
-                "Text" to "text/plain",
-                "Image" to "image/*",
-                "Video" to "video/*",
-                "Audio" to "audio/*",
-                "Archive" to "application/zip",
-                "Any" to "*/*"
+                OpenAsType("Text", "text/plain", Icons.Outlined.Description, "Plain text and source code"),
+                OpenAsType("Image", "image/*", Icons.Outlined.Image, "Photos and pictures"),
+                OpenAsType("Video", "video/*", Icons.Outlined.VideoFile, "Movies and video clips"),
+                OpenAsType("Audio", "audio/*", Icons.Outlined.AudioFile, "Music and sound files"),
+                OpenAsType("Archive", "application/zip", Icons.Outlined.Archive, "ZIP and compressed files"),
+                OpenAsType("Any", "*/*", Icons.Outlined.FileOpen, "Let another app decide")
             )
             AlertDialog(
                 onDismissRequest = { openAsTarget = null },
                 title = { Text(language.t("open_as")) },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        types.forEach { (label, mime) ->
-                            TextButton(onClick = { openAsTarget = null; onOpenWithType(target, mime) }, modifier = Modifier.fillMaxWidth()) {
-                                Text(label, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Start)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        types.forEach { type ->
+                            val typeShape = RoundedCornerShape(16.dp)
+                            Surface(shape = typeShape, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().clip(typeShape).clickable {
+                                openAsTarget = null
+                                onOpenWithType(target, type.mime)
+                            }) {
+                                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(40.dp)) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(type.icon, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(22.dp))
+                                        }
+                                    }
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(type.label, style = MaterialTheme.typography.titleMedium)
+                                        Text(type.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
                             }
                         }
                     }
@@ -1144,8 +1159,10 @@ private fun BrowseScreen(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
                 content = {
                     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-                        if (entries.isEmpty()) {
-                            item { Text("No results", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center) }
+                        if (isLoading) {
+                            item { SearchLoadingState(language) }
+                        } else if (entries.isEmpty()) {
+                            item { Text(language.t("no_results"), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center) }
                         }
                         items(entries, key = { it.uri.toString() }) { entry ->
                             val resultShape = RoundedCornerShape(14.dp)
@@ -1216,7 +1233,8 @@ private fun BrowseScreen(
                     }
                 }
             }
-            if (isLoading && !isRefreshing) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp))
+            if (isLoading && !isRefreshing && !searchActive) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp))
+            if (searchActive && isLoading) SearchLoadingState(language)
             if (entries.isEmpty() && !isLoading) EmptyFolder(language, searchActive)
             if (viewMode == ViewMode.LIST) {
                 PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = onPullRefresh, modifier = Modifier.weight(1f)) {
@@ -1266,12 +1284,23 @@ private fun DirectStoragePermissionScreen(modifier: Modifier, language: AppLangu
     }
 }
 
+private data class OpenAsType(val label: String, val mime: String, val icon: ImageVector, val description: String)
+
+@Composable
+private fun SearchLoadingState(language: AppLanguage) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        androidx.compose.material3.CircularProgressIndicator(Modifier.size(36.dp), strokeWidth = 3.dp)
+        Spacer(Modifier.height(12.dp))
+        Text(language.t("loading"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
 @Composable
 private fun EmptyFolder(language: AppLanguage, searching: Boolean) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(vertical = 58.dp)) {
         Icon(if (searching) Icons.Outlined.Search else Icons.Outlined.FolderOpen, null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.height(14.dp)); Text(if (searching) language.t("recent_empty") else language.t("empty"), style = MaterialTheme.typography.titleLarge)
-        Spacer(Modifier.height(4.dp)); Text(if (searching) language.t("search") else language.t("empty_sub"), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp))
+        Spacer(Modifier.height(14.dp)); Text(if (searching) language.t("no_results") else language.t("empty"), style = MaterialTheme.typography.titleLarge)
+        Spacer(Modifier.height(4.dp)); Text(if (searching) language.t("no_results_sub") else language.t("empty_sub"), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp))
     }
 }
 
