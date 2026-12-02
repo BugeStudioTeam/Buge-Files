@@ -16,6 +16,29 @@ enum class ThemePreference { SYSTEM, LIGHT, DARK }
 enum class ColorSource { DYNAMIC, INDIGO, OCEAN, FOREST, SUNSET, ORCHID }
 enum class TaskType { COPY, MOVE, COMPRESS }
 enum class TaskState { PENDING, RUNNING, COMPLETED, FAILED }
+enum class ArchiveFormat(val extension: String, val sevenZipType: String) {
+    SEVEN_ZIP("7z", "7z"),
+    ZIP("zip", "zip"),
+    TAR("tar", "tar"),
+    GZIP("gz", "gzip"),
+    XZ("xz", "xz"),
+    BZIP2("bz2", "bzip2")
+}
+enum class ArchiveMethod(val value: String) {
+    LZMA2("lzma2"),
+    LZMA("lzma"),
+    DEFLATE("deflate"),
+    BZIP2("bzip2"),
+    COPY("copy")
+}
+data class ArchiveOptions(
+    val format: ArchiveFormat = ArchiveFormat.SEVEN_ZIP,
+    val level: Int = 5,
+    val method: ArchiveMethod = ArchiveMethod.LZMA2,
+    val password: String = "",
+    val encryptNames: Boolean = false,
+    val solid: Boolean = true
+)
 enum class InstallMethod { SHIZUKU, ROOT }
 enum class FabStyle { EXTENDED, ICON, MENU }
 enum class AppLanguage(val code: String, val nativeName: String) {
@@ -144,6 +167,7 @@ data class FileTask(
     val type: TaskType,
     val entries: List<FileEntry>,
     val archiveName: String? = null,
+    val archiveOptions: ArchiveOptions? = null,
     val state: TaskState = TaskState.PENDING,
     val runs: Int = 0,
     val detail: String? = null
