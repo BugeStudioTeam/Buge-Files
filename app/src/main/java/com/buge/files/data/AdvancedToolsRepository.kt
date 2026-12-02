@@ -295,7 +295,8 @@ class AdvancedToolsRepository(private val context: Context) {
                 addTarEntries(children(entry), tar, path)
             } else {
                 val archiveEntry = TarArchiveEntry(path)
-                archiveEntry.size = entry.size
+                val sourceFile = entry.uri.path?.let(::File)
+                archiveEntry.size = if (sourceFile != null && sourceFile.isFile) sourceFile.length() else entry.size
                 tar.putArchiveEntry(archiveEntry)
                 input(entry.uri)?.use { it.copyTo(tar) }
                 tar.closeArchiveEntry()
