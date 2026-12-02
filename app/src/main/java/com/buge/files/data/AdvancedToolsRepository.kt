@@ -255,17 +255,20 @@ class AdvancedToolsRepository(private val context: Context) {
         if (format in setOf(ArchiveFormat.GZIP, ArchiveFormat.XZ, ArchiveFormat.BZIP2) && children.size != 1) {
             return@withContext OperationResult(false, "This format supports one file")
         }
-        val temp = File(context.cacheDir, "repack-${System.currentTimeMillis()}.${format.extension}")
+        val archiveFile = if (archiveUri.scheme == ContentResolver.SCHEME_FILE) archiveUri.path?.let(::File) else null
+        val temp = if (archiveFile != null) File(archiveFile.parentFile, ".${archiveFile.name}.repack") else File(context.cacheDir, "repack-${System.currentTimeMillis()}.${format.extension}")
+        temp.delete()
         val args = mutableListOf("a", "-t${format.sevenZipType}", "-y", temp.path)
         children.forEach { args.add(it.path) }
         if (run7z(args) != 0 || !temp.exists()) {
             temp.delete()
             return@withContext OperationResult(false, "Could not update archive")
         }
-        val saved = if (archiveUri.scheme == ContentResolver.SCHEME_FILE) {
-            val target = archiveUri.path?.let(::File) ?: return@withContext OperationResult(false, "Archive is unavailable")
-            if (target.exists()) target.delete()
-            temp.renameTo(target)
+        val saved = if (archiveFile != null) {
+            if (archiveFile.exists()) archiveFile.delete()
+            if (!temp.renameTo(archiveFile)) {
+                runCatching { temp.inputStream().use { input -> archiveFile.outputStream().use { output -> input.copyTo(output) } } }.isSuccess
+            } else true
         } else {
             runCatching {
                 resolver.openOutputStream(archiveUri, "wt")?.use { output -> temp.inputStream().use { it.copyTo(output) } } != null
