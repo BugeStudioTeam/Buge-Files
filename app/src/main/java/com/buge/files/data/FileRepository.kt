@@ -153,12 +153,8 @@ class FileRepository(
         if (isDirect(rootUri)) {
             val root = direct(rootUri) ?: return@withContext emptyList()
             val rootChildren = root.listFiles()
-            if ((needsElevation(root) || rootChildren == null) && elevatedEnabled()) {
-                val output = runElevated("find ${shellQuote(root.path)} -type f -iname ${shellQuote("*$needle*")} 2>/dev/null | head -1000") ?: return@withContext emptyList()
-                return@withContext output.lineSequence().filter { it.isNotBlank() }.map { path ->
-                    val file = File(path)
-                    FileEntry(Uri.fromFile(file), file.name, mimeForName(file.name), false, 0L, 0L, 0)
-                }.sortedWith(entryComparator(SortOption.NAME, true)).toList()
+            if ((needsElevation(root) || rootChildren.isNullOrEmpty()) && elevatedEnabled()) {
+                return@withContext searchViaShell(root, needle) ?: emptyList()
             }
             val queue = ArrayDeque<File>(); queue += root
             var scanned = 0
@@ -170,6 +166,9 @@ class FileRepository(
                     if (child.name.lowercase(Locale.ROOT).contains(needle)) results += toEntry(child)
                     if (child.isDirectory) queue += child
                 }
+            }
+            if (results.isEmpty() && elevatedEnabled()) {
+                searchViaShell(root, needle)?.let { return@withContext it }
             }
         } else {
             val root = documentTree(rootUri) ?: return@withContext emptyList()
@@ -186,6 +185,14 @@ class FileRepository(
             }
         }
         results.sortedWith(entryComparator(SortOption.NAME, true))
+    }
+
+    private fun searchViaShell(root: File, needle: String): List<FileEntry>? {
+        val output = runElevated("find ${shellQuote(root.path)} -type f -iname ${shellQuote("*$needle*")} 2>/dev/null | head -2000") ?: return null
+        return output.lineSequence().filter { it.isNotBlank() }.map { path ->
+            val file = File(path)
+            FileEntry(Uri.fromFile(file), file.name, mimeForName(file.name), false, 0L, 0L, 0)
+        }.sortedWith(entryComparator(SortOption.NAME, true)).toList()
     }
 
     suspend fun calculateStorage(rootUri: Uri, showHidden: Boolean): StorageBreakdown = withContext(Dispatchers.IO) {
