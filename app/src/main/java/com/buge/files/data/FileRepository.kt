@@ -152,7 +152,8 @@ class FileRepository(
         val results = mutableListOf<FileEntry>()
         if (isDirect(rootUri)) {
             val root = direct(rootUri) ?: return@withContext emptyList()
-            if ((needsElevation(root) || !root.canRead()) && elevatedEnabled()) {
+            val rootChildren = root.listFiles()
+            if ((needsElevation(root) || rootChildren == null) && elevatedEnabled()) {
                 val output = runElevated("find ${shellQuote(root.path)} -type f -iname ${shellQuote("*$needle*")} 2>/dev/null | head -1000") ?: return@withContext emptyList()
                 return@withContext output.lineSequence().filter { it.isNotBlank() }.map { path ->
                     val file = File(path)
@@ -624,7 +625,7 @@ class FileRepository(
         val script = """
             cd ${shellQuote(directory.path)} && for f in * .[!.]* ..?*; do
               if [ -e "${'$'}f" ] || [ -L "${'$'}f" ]; then
-                if [ -d "${'$'}f" ]; then printf 'd\037%s\n' "${'$'}f";
+                if [ -d "${'$'}f" ]; then c=${'$'}(ls -1A "${'$'}f" 2>/dev/null | wc -l); printf 'd\037%s\037%s\n' "${'$'}{c:-0}" "${'$'}f";
                 else s=${'$'}(wc -c < "${'$'}f" 2>/dev/null); printf 'f\037%s\037%s\n' "${'$'}{s:-0}" "${'$'}f"; fi
               fi
             done
@@ -637,6 +638,7 @@ class FileRepository(
             val name = parts.last()
             if (name.isBlank() || (!showHidden && name.startsWith('.'))) return@mapNotNull null
             val size = if (isDirectory) 0L else parts.getOrNull(1)?.toLongOrNull() ?: 0L
+            val childCount = if (isDirectory) parts.getOrNull(1)?.trim()?.toIntOrNull() ?: -1 else 0
             FileEntry(
                 Uri.fromFile(File(directory, name)),
                 name,
@@ -644,7 +646,7 @@ class FileRepository(
                 isDirectory,
                 size,
                 0L,
-                -1
+                childCount
             )
         }.toList()
     }
