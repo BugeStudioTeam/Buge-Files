@@ -2392,6 +2392,22 @@ private fun <T> ChoiceRow(values: List<Pair<T, String>>, selected: T, onSelect: 
 }
 
 @Composable
+private fun BugeSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, enabled: Boolean = true) {
+    Switch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        enabled = enabled,
+        thumbContent = {
+            Icon(
+                imageVector = if (checked) Icons.Filled.Check else Icons.Filled.Close,
+                contentDescription = null,
+                modifier = Modifier.size(SwitchDefaults.IconSize)
+            )
+        }
+    )
+}
+
+@Composable
 private fun SettingSwitch(label: String, checked: Boolean, index: Int, count: Int, enabled: Boolean = true, icon: ImageVector? = null, supportingText: String? = null, onChange: (Boolean) -> Unit) {
     val interactionSource = remember { MutableInteractionSource() }
     val shape = pressedGroupShape(index, count, interactionSource)
@@ -2408,18 +2424,7 @@ private fun SettingSwitch(label: String, checked: Boolean, index: Int, count: In
                 Text(label, style = MaterialTheme.typography.titleMedium, color = labelColor)
                 if (supportingText != null) Text(supportingText, style = MaterialTheme.typography.bodySmall, color = supportColor)
             }
-            Switch(
-                checked = checked,
-                onCheckedChange = null,
-                enabled = enabled,
-                thumbContent = {
-                    Icon(
-                        imageVector = if (checked) Icons.Filled.Check else Icons.Filled.Close,
-                        contentDescription = null,
-                        modifier = Modifier.size(SwitchDefaults.IconSize)
-                    )
-                }
-            )
+            BugeSwitch(checked = checked, onCheckedChange = null, enabled = enabled)
         }
     }
 }
@@ -2580,15 +2585,15 @@ private fun CompressArchiveDialog(language: AppLanguage, onDismiss: () -> Unit, 
                 }
                 if (format == ArchiveFormat.SEVEN_ZIP || format == ArchiveFormat.ZIP) {
                     OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text("Password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Solid archive", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                        Switch(checked = solid, onCheckedChange = { solid = it })
-                    }
                 }
                 if (format == ArchiveFormat.SEVEN_ZIP) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Solid archive", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        BugeSwitch(checked = solid, onCheckedChange = { solid = it })
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("Encrypt file names", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                        Switch(checked = encryptNames, onCheckedChange = { encryptNames = it }, enabled = password.isNotBlank())
+                        BugeSwitch(checked = encryptNames, onCheckedChange = { encryptNames = it }, enabled = password.isNotBlank())
                     }
                 }
             }
