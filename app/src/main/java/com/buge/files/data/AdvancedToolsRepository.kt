@@ -233,7 +233,7 @@ class AdvancedToolsRepository(private val context: Context) {
     }
 
     private fun run7z(args: List<String>): Int = runCatching {
-        P7ZipApi.executeCommand(args.joinToString(" ") { quote7z(it) })
+        P7ZipApi.executeCommand("7z " + args.joinToString(" ") { quote7z(it) })
     }.getOrDefault(7)
 
     private fun quote7z(value: String): String = "\"" + value.replace("\"", "\\\"") + "\""
