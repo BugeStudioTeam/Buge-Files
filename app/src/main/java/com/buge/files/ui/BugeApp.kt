@@ -647,6 +647,18 @@ fun BugeApp(
                 confirmButton = { TextButton(onClick = { openAsTarget = null; openAsMime = null }) { Text(language.t("cancel")) } }
             )
         }
+        deleteRequest?.let { targets ->
+            if (targets.isNotEmpty()) {
+                AlertDialog(
+                    onDismissRequest = { deleteRequest = null },
+                    icon = { Icon(Icons.Outlined.DeleteOutline, null) },
+                    title = { Text(language.t("delete")) },
+                    text = { Text(if (targets.size == 1) targets.first().name else "${targets.size} ${language.t("items")}") },
+                    confirmButton = { TextButton(onClick = { viewModel.delete(targets); deleteRequest = null }) { Text(language.t("delete")) } },
+                    dismissButton = { TextButton(onClick = { deleteRequest = null }) { Text(language.t("cancel")) } }
+                )
+            }
+        }
         viewModel.apkTarget?.let { file ->
             ApkInspectorSheet(
                 file = file,
