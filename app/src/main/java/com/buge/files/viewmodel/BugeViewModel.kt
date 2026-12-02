@@ -32,7 +32,7 @@ import rikka.shizuku.Shizuku
 
 data class BrowseScrollPosition(val index: Int, val offset: Int)
 
-private data class ArchiveReturn(val root: RootLocation?, val path: List<RootLocation>)
+private data class ArchiveReturn(val root: RootLocation?, val path: List<RootLocation>, val archiveUri: Uri? = null, val directoryUri: Uri? = null)
 
 class BugeViewModel(application: Application) : AndroidViewModel(application) {
     private val _settings = MutableStateFlow(AppSettings())
@@ -407,7 +407,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
             preferDirect && direct != null -> selectRoot(direct)
             current == null && locations.isNotEmpty() -> selectRoot(locations.first())
             current != null && locations.none { it.uri == current.uri } -> {
-                archiveStack.clear()
+                flushArchives()
                 _currentRoot.value = locations.firstOrNull()
                 navigationPath = locations.firstOrNull()?.let { listOf(it) }.orEmpty()
                 refresh()
@@ -424,7 +424,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         returnDestination = null
         lastLeftUri = null
         navigationDirection = NavigationDirection.FORWARD
-        archiveStack.clear()
+        flushArchives()
         _currentRoot.value = location
         navigationPath = listOf(location)
         selection = emptySet()
@@ -437,7 +437,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         returnDestination = AppDestination.FAVORITES
         lastLeftUri = null
         navigationDirection = NavigationDirection.FORWARD
-        archiveStack.clear()
+        flushArchives()
         destination = AppDestination.BROWSE
         val owner = owningRoot(location.uri)
         val rootUri = owner?.uri ?: location.uri
@@ -782,7 +782,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
             navigationDirection = NavigationDirection.FORWARD
-            archiveStack.addLast(ArchiveReturn(_currentRoot.value, navigationPath))
+            archiveStack.addLast(ArchiveReturn(_currentRoot.value, navigationPath, source.uri, Uri.fromFile(directory)))
             val location = RootLocation(Uri.fromFile(directory), entry.name)
             _currentRoot.value = location
             navigationPath = listOf(location)
@@ -803,12 +803,23 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         return true
     }
 
+    private fun repackArchive(state: ArchiveReturn) {
+        val archiveUri = state.archiveUri ?: return
+        val directoryUri = state.directoryUri ?: return
+        viewModelScope.launch { advancedToolsRepository.repackArchive(directoryUri, archiveUri) }
+    }
+
+    private fun flushArchives() {
+        while (archiveStack.isNotEmpty()) repackArchive(archiveStack.removeLast())
+    }
+
     fun isInsideArchive(): Boolean = archiveStack.isNotEmpty() && navigationPath.size == 1
 
     fun leaveArchive(): Boolean {
         if (archiveStack.isEmpty()) return false
         navigationDirection = NavigationDirection.BACK
         val state = archiveStack.removeLast()
+        repackArchive(state)
         _currentRoot.value = state.root
         navigationPath = state.path
         selection = emptySet()
