@@ -235,4 +235,6 @@
     <string name="extract">Extract</string>
     <string name="open_with">Open with</string>
     <string name="open_as">Open as</string>
+    <string name="no_results">No results</string>
+    <string name="no_results_sub">Try a different search term.</string>
 </resources>
