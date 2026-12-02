@@ -99,6 +99,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
 import androidx.compose.material.icons.outlined.FileOpen
 import androidx.compose.material.icons.outlined.Folder
@@ -292,6 +293,7 @@ fun BugeApp(
     var renameTarget by remember { mutableStateOf<FileEntry?>(null) }
     var bulkRenameRequest by remember { mutableStateOf(false) }
     var openAsTarget by remember { mutableStateOf<FileEntry?>(null) }
+    var openAsMime by remember { mutableStateOf<String?>(null) }
     var deleteRequest by remember { mutableStateOf<List<FileEntry>?>(null) }
     val selected = viewModel.selectedEntries()
     val context = LocalContext.current
@@ -394,7 +396,7 @@ fun BugeApp(
                             onExtract = viewModel::extractSelected,
                             canOpenWith = selected.size == 1,
                             onOpenWith = { selected.singleOrNull()?.let(onOpenWith) },
-                            onOpenAs = { openAsTarget = selected.singleOrNull() },
+                            onOpenAs = { openAsTarget = selected.singleOrNull(); openAsMime = null },
                             rootMenuExpanded = showRootMenu,
                             onAddLocation = onRequestFolder,
                             onAddSmb = { showRootMenu = false; viewModel.showSmbDialog() },
@@ -562,59 +564,87 @@ fun BugeApp(
             }
         }
         openAsTarget?.let { target ->
-            val mime = target.mimeType ?: "*/*"
-            val apps = remember(target.uri, mime) {
-                val manager = context.packageManager
-                val intent = Intent(Intent.ACTION_VIEW).apply { type = mime }
-                manager.queryIntentActivities(intent, 0)
-                    .mapNotNull { info ->
-                        val packageName = info.activityInfo?.packageName ?: return@mapNotNull null
-                        if (packageName == context.packageName) return@mapNotNull null
-                        val icon = runCatching { info.loadIcon(manager).toBitmap(96, 96).asImageBitmap() }.getOrNull()
-                        OpenWithApp(packageName, info.loadLabel(manager).toString(), icon)
-                    }
-                    .distinctBy { it.packageName }
-                    .sortedBy { it.label.lowercase() }
-            }
+            val mime = openAsMime
             AlertDialog(
-                onDismissRequest = { openAsTarget = null },
-                title = { Text(language.t("open_as")) },
+                onDismissRequest = { openAsTarget = null; openAsMime = null },
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (mime != null) {
+                            IconButton(onClick = { openAsMime = null }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, null) }
+                        }
+                        Text(language.t("open_as"))
+                    }
+                },
                 text = {
-                    if (apps.isEmpty()) {
-                        Text("No apps found", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    } else {
-                        LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.heightIn(max = 420.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(apps, key = { it.packageName }) { app ->
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable {
-                                        openAsTarget = null
-                                        onOpenWithPackage(target, app.packageName, mime)
-                                    }.padding(8.dp)
-                                ) {
-                                    if (app.icon != null) {
-                                        androidx.compose.foundation.Image(bitmap = app.icon, contentDescription = app.label, modifier = Modifier.size(48.dp))
-                                    } else {
-                                        Icon(Icons.Outlined.FileOpen, null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
+                    if (mime == null) {
+                        val categories = listOf(
+                            OpenAsCategory("Text", "text/plain", Icons.Outlined.Description, "Plain text and source code"),
+                            OpenAsCategory("Image", "image/*", Icons.Outlined.Image, "Photos and pictures"),
+                            OpenAsCategory("Video", "video/*", Icons.Outlined.VideoFile, "Movies and video clips"),
+                            OpenAsCategory("Audio", "audio/*", Icons.Outlined.AudioFile, "Music and sound files"),
+                            OpenAsCategory("Archive", "application/zip", Icons.Outlined.Archive, "ZIP and compressed files"),
+                            OpenAsCategory("Any", "*/*", Icons.Outlined.FileOpen, "Let another app decide")
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            categories.forEach { category ->
+                                val shape = RoundedCornerShape(16.dp)
+                                Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().clip(shape).clickable { openAsMime = category.mime }) {
+                                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(40.dp)) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(category.icon, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(22.dp))
+                                            }
+                                        }
+                                        Spacer(Modifier.width(12.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(category.label, style = MaterialTheme.typography.titleMedium)
+                                            Text(category.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
                                     }
-                                    Spacer(Modifier.height(6.dp))
-                                    Text(app.label, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                                }
+                            }
+                        }
+                    } else {
+                        val apps = remember(target.uri, mime) {
+                            val manager = context.packageManager
+                            val intent = Intent(Intent.ACTION_VIEW).apply { type = mime }
+                            manager.queryIntentActivities(intent, 0)
+                                .mapNotNull { info ->
+                                    val packageName = info.activityInfo?.packageName ?: return@mapNotNull null
+                                    if (packageName == context.packageName) return@mapNotNull null
+                                    val icon = runCatching { info.loadIcon(manager).toBitmap(96, 96).asImageBitmap() }.getOrNull()
+                                    OpenWithApp(packageName, info.loadLabel(manager).toString(), icon)
+                                }
+                                .distinctBy { it.packageName }
+                                .sortedBy { it.label.lowercase() }
+                        }
+                        if (apps.isEmpty()) {
+                            Text("No apps found", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        } else {
+                            LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.heightIn(max = 420.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(apps, key = { it.packageName }) { app ->
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable {
+                                            openAsTarget = null
+                                            openAsMime = null
+                                            onOpenWithPackage(target, app.packageName, mime)
+                                        }.padding(8.dp)
+                                    ) {
+                                        if (app.icon != null) {
+                                            androidx.compose.foundation.Image(bitmap = app.icon, contentDescription = app.label, modifier = Modifier.size(48.dp))
+                                        } else {
+                                            Icon(Icons.Outlined.FileOpen, null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
+                                        }
+                                        Spacer(Modifier.height(6.dp))
+                                        Text(app.label, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                                    }
                                 }
                             }
                         }
                     }
                 },
-                confirmButton = { TextButton(onClick = { openAsTarget = null }) { Text(language.t("cancel")) } }
-            )
-        }
-        deleteRequest?.let { targets ->
-            AlertDialog(
-                onDismissRequest = { deleteRequest = null },
-                icon = { Icon(Icons.Outlined.DeleteOutline, null) },
-                title = { Text(language.t("delete")) },
-                text = { Text(if (targets.size == 1) "${targets.first().name}" else "${targets.size} ${language.t("items")}") },
-                confirmButton = { TextButton(onClick = { viewModel.delete(targets); deleteRequest = null }) { Text(language.t("delete")) } },
-                dismissButton = { TextButton(onClick = { deleteRequest = null }) { Text(language.t("cancel")) } }
+                confirmButton = { TextButton(onClick = { openAsTarget = null; openAsMime = null }) { Text(language.t("cancel")) } }
             )
         }
         viewModel.apkTarget?.let { file ->
@@ -1295,6 +1325,7 @@ private fun DirectStoragePermissionScreen(modifier: Modifier, language: AppLangu
 }
 
 private data class OpenWithApp(val packageName: String, val label: String, val icon: ImageBitmap?)
+private data class OpenAsCategory(val label: String, val mime: String, val icon: ImageVector, val description: String)
 
 @Composable
 private fun SearchLoadingState(language: AppLanguage) {
