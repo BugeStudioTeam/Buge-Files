@@ -151,7 +151,7 @@ class FileRepository(
         val needle = query.trim().lowercase(Locale.ROOT)
         val results = mutableListOf<FileEntry>()
         if (isDirect(rootUri)) {
-            val root = direct(rootUri) ?: return@withContext emptyList()
+            val root = elevatedDirect(rootUri) ?: return@withContext emptyList()
             val queue = ArrayDeque<File>(); queue += root
             val visited = mutableSetOf<String>()
             var scanned = 0
