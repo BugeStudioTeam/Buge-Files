@@ -744,7 +744,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         showMessage(_settings.value.language.resolved().t("tasks_added"))
     }
 
-    fun setSelection(uris: Set<Uri>) { selection = uris }
+    fun updateSelection(uris: Set<Uri>) { selection = uris }
 
     fun setActiveTask(id: Long) { activeTaskId = id }
 
