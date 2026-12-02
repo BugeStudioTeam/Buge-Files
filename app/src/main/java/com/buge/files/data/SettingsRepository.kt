@@ -42,6 +42,8 @@ class SettingsRepository(private val context: Context) {
         val autoRemount = booleanPreferencesKey("auto_remount")
         val sortOption = stringPreferencesKey("sort_option")
         val sortAscending = booleanPreferencesKey("sort_ascending")
+        val highlightLastVisited = booleanPreferencesKey("highlight_last_visited")
+        val keepSearchOnEnter = booleanPreferencesKey("keep_search_on_enter")
         val roots = stringSetPreferencesKey("roots")
         val bookmarks = stringSetPreferencesKey("bookmarks")
         val fileFavorites = stringSetPreferencesKey("file_favorites")
@@ -72,7 +74,9 @@ class SettingsRepository(private val context: Context) {
             useSystemFont = prefs[Keys.useSystemFont] ?: false,
             autoRemount = prefs[Keys.autoRemount] ?: false,
             sortOption = enumValue(prefs[Keys.sortOption], SortOption.NAME),
-            sortAscending = prefs[Keys.sortAscending] ?: true
+            sortAscending = prefs[Keys.sortAscending] ?: true,
+            highlightLastVisited = prefs[Keys.highlightLastVisited] ?: false,
+            keepSearchOnEnter = prefs[Keys.keepSearchOnEnter] ?: false
         )
     }
 
@@ -113,6 +117,8 @@ class SettingsRepository(private val context: Context) {
         prefs[Keys.autoRemount] = settings.autoRemount
         prefs[Keys.sortOption] = settings.sortOption.name
         prefs[Keys.sortAscending] = settings.sortAscending
+        prefs[Keys.highlightLastVisited] = settings.highlightLastVisited
+        prefs[Keys.keepSearchOnEnter] = settings.keepSearchOnEnter
     }
 
     suspend fun addRoot(location: RootLocation) = context.dataStore.edit { prefs ->

@@ -228,4 +228,11 @@
     <string name="cut">Cut</string>
     <string name="reverse_sort">Reverse order</string>
     <string name="reverse_sort_summary">Sort from Z to A or largest first</string>
+    <string name="highlight_last_visited">Highlight last folder</string>
+    <string name="highlight_last_visited_summary">Briefly highlight the folder you just left</string>
+    <string name="keep_search_on_enter">Keep search on enter</string>
+    <string name="keep_search_on_enter_summary">Hide the keyboard instead of closing search</string>
+    <string name="extract">Extract</string>
+    <string name="open_with">Open with</string>
+    <string name="open_as">Open as</string>
 </resources>

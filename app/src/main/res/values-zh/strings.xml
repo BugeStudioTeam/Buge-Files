@@ -80,7 +80,7 @@
     <string name="theme_system">跟随系统</string>
     <string name="theme_light">浅色</string>
     <string name="theme_dark">深色</string>
-    <string name="dynamic">Dynamic Color</string>
+    <string name="dynamic">动态取色</string>
     <string name="indigo">靛蓝</string>
     <string name="ocean">海洋</string>
     <string name="forest">森林</string>

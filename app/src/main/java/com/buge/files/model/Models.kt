@@ -118,7 +118,9 @@ data class AppSettings(
     val useSystemFont: Boolean = false,
     val autoRemount: Boolean = false,
     val sortOption: SortOption = SortOption.NAME,
-    val sortAscending: Boolean = true
+    val sortAscending: Boolean = true,
+    val highlightLastVisited: Boolean = false,
+    val keepSearchOnEnter: Boolean = false
 )
 
 @Immutable

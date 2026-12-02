@@ -152,9 +152,16 @@ class FileRepository(
         val results = mutableListOf<FileEntry>()
         if (isDirect(rootUri)) {
             val root = direct(rootUri) ?: return@withContext emptyList()
+            if ((needsElevation(root) || !root.canRead()) && elevatedEnabled()) {
+                val output = runElevated("find ${shellQuote(root.path)} -type f -iname ${shellQuote("*$needle*")} 2>/dev/null | head -1000") ?: return@withContext emptyList()
+                return@withContext output.lineSequence().filter { it.isNotBlank() }.map { path ->
+                    val file = File(path)
+                    FileEntry(Uri.fromFile(file), file.name, mimeForName(file.name), false, 0L, 0L, 0)
+                }.sortedWith(entryComparator(SortOption.NAME, true))
+            }
             val queue = ArrayDeque<File>(); queue += root
             var scanned = 0
-            while (queue.isNotEmpty() && scanned < 20_000 && results.size < 500) {
+            while (queue.isNotEmpty() && scanned < 50_000 && results.size < 1000) {
                 val current = queue.removeFirst()
                 current.listFiles().orEmpty().forEach { child ->
                     scanned++
@@ -167,7 +174,7 @@ class FileRepository(
             val root = documentTree(rootUri) ?: return@withContext emptyList()
             val queue = ArrayDeque<DocumentFile>(); queue += root
             var scanned = 0
-            while (queue.isNotEmpty() && scanned < 20_000 && results.size < 500) {
+            while (queue.isNotEmpty() && scanned < 50_000 && results.size < 1000) {
                 val current = queue.removeFirst()
                 current.listFiles().forEach { child ->
                     scanned++
@@ -608,7 +615,7 @@ class FileRepository(
                 isDirectory,
                 0L,
                 0L,
-                0
+                -1
             )
         }.toList()
     }
@@ -637,7 +644,7 @@ class FileRepository(
                 isDirectory,
                 size,
                 0L,
-                0
+                -1
             )
         }.toList()
     }
