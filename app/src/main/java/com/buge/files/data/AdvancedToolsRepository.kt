@@ -8,6 +8,13 @@ import android.content.Context
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import com.hzy.libp7zip.P7ZipApi
+import org.apache.commons.compress.archivers.tar.TarArchiveEntry
+import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream
+import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
+import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream
+import org.apache.commons.compress.compressors.bzip2.BZip2CompressorOutputStream
+import org.apache.commons.compress.compressors.gzip.GzipCompressorOutputStream
+import org.apache.commons.compress.compressors.xz.XZCompressorOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
@@ -206,7 +213,13 @@ class AdvancedToolsRepository(private val context: Context) {
             }
             args.add(target.path)
             sources.forEach { args.add(it.path) }
-            if (run7z(args) != 0) return@withContext OperationResult(false, "Compression failed")
+            if (run7z(args) != 0) {
+                target.delete()
+                if (format != ArchiveFormat.SEVEN_ZIP) {
+                    return@withContext compressFallback(entries, destinationUri, name, options)
+                }
+                return@withContext OperationResult(false, "Compression failed")
+            }
             if (temporary != null) {
                 val parent = documentDirectory(destinationUri) ?: return@withContext OperationResult(false, "Current folder is unavailable")
                 documentOutput = parent.createFile("application/octet-stream", name) ?: return@withContext OperationResult(false, "Could not create archive")
@@ -220,6 +233,87 @@ class AdvancedToolsRepository(private val context: Context) {
         } finally {
             temporary?.delete()
         }
+    }
+
+    private fun compressFallback(entries: List<FileEntry>, destinationUri: Uri, name: String, options: ArchiveOptions): OperationResult {
+        val temp = File(context.cacheDir, "fallback-${System.currentTimeMillis()}.${options.format.extension}")
+        return try {
+            val format = options.format
+            if (format == ArchiveFormat.SEVEN_ZIP) return OperationResult(false, "Compression failed")
+            if (format in setOf(ArchiveFormat.GZIP, ArchiveFormat.XZ, ArchiveFormat.BZIP2)) {
+                val entry = entries.firstOrNull() ?: return OperationResult(false, "No files selected")
+                if (entry.isDirectory) return OperationResult(false, "This format supports one file")
+                val output = when (format) {
+                    ArchiveFormat.GZIP -> GzipCompressorOutputStream(temp.outputStream())
+                    ArchiveFormat.XZ -> XZCompressorOutputStream(temp.outputStream())
+                    else -> BZip2CompressorOutputStream(temp.outputStream())
+                }
+                output.use { target -> input(entry.uri)?.use { source -> source.copyTo(target) } ?: return OperationResult(false, "Could not read file") }
+            } else if (format == ArchiveFormat.TAR) {
+                TarArchiveOutputStream(BufferedOutputStream(temp.outputStream())).use { tar ->
+                    tar.setLongFileMode(TarArchiveOutputStream.LONGFILE_POSIX)
+                    addTarEntries(entries, tar, "")
+                }
+            } else {
+                ZipArchiveOutputStream(BufferedOutputStream(temp.outputStream())).use { zip ->
+                    zip.setLevel(options.level)
+                    addZipEntries(entries, zip, "")
+                }
+            }
+            if (saveArchiveTemp(temp, destinationUri, name)) OperationResult(true, "Created $name") else OperationResult(false, "Could not write archive")
+        } catch (error: Exception) {
+            OperationResult(false, "Compression failed: ${error.message.orEmpty().take(90)}")
+        } finally {
+            temp.delete()
+        }
+    }
+
+    private fun addZipEntries(entries: List<FileEntry>, zip: ZipArchiveOutputStream, basePath: String) {
+        entries.forEach { entry ->
+            val path = if (basePath.isEmpty()) entry.name else "$basePath/${entry.name}"
+            if (entry.isDirectory) {
+                zip.putArchiveEntry(ZipArchiveEntry("$path/"))
+                zip.closeArchiveEntry()
+                addZipEntries(children(entry), zip, path)
+            } else {
+                zip.putArchiveEntry(ZipArchiveEntry(path))
+                input(entry.uri)?.use { it.copyTo(zip) }
+                zip.closeArchiveEntry()
+            }
+        }
+    }
+
+    private fun addTarEntries(entries: List<FileEntry>, tar: TarArchiveOutputStream, basePath: String) {
+        entries.forEach { entry ->
+            val path = if (basePath.isEmpty()) entry.name else "$basePath/${entry.name}"
+            if (entry.isDirectory) {
+                tar.putArchiveEntry(TarArchiveEntry("$path/"))
+                tar.closeArchiveEntry()
+                addTarEntries(children(entry), tar, path)
+            } else {
+                val archiveEntry = TarArchiveEntry(path)
+                archiveEntry.size = entry.size
+                tar.putArchiveEntry(archiveEntry)
+                input(entry.uri)?.use { it.copyTo(tar) }
+                tar.closeArchiveEntry()
+            }
+        }
+    }
+
+    private fun saveArchiveTemp(temp: File, destinationUri: Uri, name: String): Boolean {
+        if (destinationUri.scheme == ContentResolver.SCHEME_FILE) {
+            val parent = destinationUri.path?.let(::File)?.takeIf { it.isDirectory } ?: return false
+            val target = File(parent, name)
+            if (target.exists()) return false
+            if (temp.renameTo(target)) return true
+            return runCatching { temp.inputStream().use { input -> target.outputStream().use { output -> input.copyTo(output) } } }.isSuccess
+        }
+        val parent = documentDirectory(destinationUri) ?: return false
+        if (parent.findFile(name) != null) return false
+        val document = parent.createFile("application/octet-stream", name) ?: return false
+        return runCatching {
+            resolver.openOutputStream(document.uri, "w")?.use { output -> temp.inputStream().use { input -> input.copyTo(output) } } != null
+        }.getOrDefault(false)
     }
 
     private fun prepareArchive(uri: Uri): Pair<File, Boolean>? {
