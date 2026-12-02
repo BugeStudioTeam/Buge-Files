@@ -196,6 +196,8 @@ class AdvancedToolsRepository(private val context: Context) {
             val args = mutableListOf("a", "-t${format.sevenZipType}", "-mx=${options.level}", "-y")
             if (format == ArchiveFormat.SEVEN_ZIP || format == ArchiveFormat.ZIP) {
                 args.add("-m0=${options.method.value}")
+            }
+            if (format == ArchiveFormat.SEVEN_ZIP) {
                 args.add("-ms=${if (options.solid) "on" else "off"}")
             }
             if (options.password.isNotBlank()) {
