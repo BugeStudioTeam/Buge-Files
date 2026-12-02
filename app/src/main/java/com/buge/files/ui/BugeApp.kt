@@ -35,7 +35,6 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldState
@@ -181,7 +180,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -198,7 +196,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
+import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -792,6 +794,25 @@ private fun BugeSearchBar(
     )
 }
 
+private suspend fun AwaitPointerEventScope.awaitLongPressIgnoringConsumption(pointerId: PointerId): PointerInputChange? {
+    val initial = currentEvent.changes.firstOrNull { it.id == pointerId } ?: return null
+    var last: PointerInputChange? = null
+    return try {
+        withTimeout(viewConfiguration.longPressTimeoutMillis) {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val change = event.changes.firstOrNull { it.id == pointerId } ?: return@withTimeout null
+                if (!change.pressed) return@withTimeout null
+                if ((change.position - initial.position).getDistance() > viewConfiguration.touchSlop) return@withTimeout null
+                last = change
+            }
+            null
+        }
+    } catch (_: PointerEventTimeoutCancellationException) {
+        last ?: initial
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalFoundationApi::class)
 @Composable
 private fun BrowseScreen(
@@ -820,9 +841,9 @@ private fun BrowseScreen(
     }
     LaunchedEffect(pathKey) { onFabVisibilityChange(true) }
     val gridState = rememberLazyGridState()
-    val selectionActiveNow = rememberUpdatedState(selectionActive)
     val listDragSelectModifier = Modifier.pointerInput(entries, listState) {
         val edgeScrollPx = 72.dp.toPx()
+        val autoScrollSpeed = 900.dp.toPx()
         coroutineScope {
             val autoScrollScope = this
             awaitPointerEventScope {
@@ -830,16 +851,7 @@ private fun BrowseScreen(
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     val anchor = listState.layoutInfo.visibleItemsInfo.firstOrNull { down.position.y.toInt() in it.offset until it.offset + it.size }?.index ?: -1
                     if (anchor !in entries.indices) continue
-                    val longPress = awaitLongPressOrCancellation(down.id)
-                    if (longPress == null) {
-                        val current = currentEvent.changes.firstOrNull { it.id == down.id }
-                        if (current != null && !current.pressed && (current.position - down.position).getDistance() <= viewConfiguration.touchSlop) {
-                            val entry = entries[anchor]
-                            if (selectionActiveNow.value || isSelected(entry)) onToggleSelection(entry)
-                            else if (entry.isDirectory) onOpenDirectory(entry) else onOpenFile(entry)
-                        }
-                        continue
-                    }
+                    val longPress = awaitLongPressIgnoringConsumption(down.id) ?: continue
                     val anchorSelected = isSelected(entries[anchor])
                     val desired = !anchorSelected
                     val initialStates = mutableMapOf<Int, Boolean>()
@@ -883,11 +895,15 @@ private fun BrowseScreen(
                             autoScrollJob?.cancel()
                             autoScrollDirection = direction
                             autoScrollJob = autoScrollScope.launch {
+                                var lastTime = SystemClock.elapsedRealtimeNanos()
                                 while (isActive) {
-                                    val consumed = listState.scrollBy(direction * 36f)
+                                    val now = SystemClock.elapsedRealtimeNanos()
+                                    val deltaSeconds = ((now - lastTime) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
+                                    lastTime = now
+                                    val consumed = listState.scrollBy(direction * autoScrollSpeed * deltaSeconds)
                                     val index = listState.layoutInfo.visibleItemsInfo.firstOrNull { pointer.y.toInt() in it.offset until it.offset + it.size }?.index
                                     if (index != null) paintRange(index)
-                                    if (consumed == 0f) delay(60) else delay(16)
+                                    if (consumed == 0f) delay(32) else delay(8)
                                 }
                             }
                         }
@@ -912,6 +928,7 @@ private fun BrowseScreen(
     }
     val gridDragSelectModifier = Modifier.pointerInput(entries, gridState) {
         val edgeScrollPx = 72.dp.toPx()
+        val autoScrollSpeed = 900.dp.toPx()
         coroutineScope {
             val autoScrollScope = this
             awaitPointerEventScope {
@@ -923,16 +940,7 @@ private fun BrowseScreen(
                     }?.index
                     val anchor = indexAt(down.position) ?: -1
                     if (anchor !in entries.indices) continue
-                    val longPress = awaitLongPressOrCancellation(down.id)
-                    if (longPress == null) {
-                        val current = currentEvent.changes.firstOrNull { it.id == down.id }
-                        if (current != null && !current.pressed && (current.position - down.position).getDistance() <= viewConfiguration.touchSlop) {
-                            val entry = entries[anchor]
-                            if (selectionActiveNow.value || isSelected(entry)) onToggleSelection(entry)
-                            else if (entry.isDirectory) onOpenDirectory(entry) else onOpenFile(entry)
-                        }
-                        continue
-                    }
+                    val longPress = awaitLongPressIgnoringConsumption(down.id) ?: continue
                     val anchorSelected = isSelected(entries[anchor])
                     val desired = !anchorSelected
                     val initialStates = mutableMapOf<Int, Boolean>()
@@ -976,11 +984,15 @@ private fun BrowseScreen(
                             autoScrollJob?.cancel()
                             autoScrollDirection = direction
                             autoScrollJob = autoScrollScope.launch {
+                                var lastTime = SystemClock.elapsedRealtimeNanos()
                                 while (isActive) {
-                                    val consumed = gridState.scrollBy(direction * 36f)
+                                    val now = SystemClock.elapsedRealtimeNanos()
+                                    val deltaSeconds = ((now - lastTime) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
+                                    lastTime = now
+                                    val consumed = gridState.scrollBy(direction * autoScrollSpeed * deltaSeconds)
                                     val index = indexAt(pointer)
                                     if (index != null) paintRange(index)
-                                    if (consumed == 0f) delay(60) else delay(16)
+                                    if (consumed == 0f) delay(32) else delay(8)
                                 }
                             }
                         }
@@ -1158,7 +1170,7 @@ private fun BrowseScreen(
                 PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = onPullRefresh, modifier = Modifier.weight(1f)) {
                     LazyColumn(state = listState, modifier = Modifier.fillMaxSize().then(listDragSelectModifier), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(entries, key = { it.uri.toString() }) { entry ->
-                            FileListItem(entry, language, compact, isSelected(entry), selectionActive, openDirectoryAndSavePosition, onOpenFile, onToggleSelection, onInfo, showThumbnails = showThumbnails, thumbnailSource = viewModel::thumbnailSource, onNeedThumbnail = viewModel::loadThumbnail, thumbnailVersion = viewModel.thumbnailVersion, interactive = false)
+                            FileListItem(entry, language, compact, isSelected(entry), selectionActive, openDirectoryAndSavePosition, onOpenFile, onToggleSelection, onInfo, showThumbnails = showThumbnails, thumbnailSource = viewModel::thumbnailSource, onNeedThumbnail = viewModel::loadThumbnail, thumbnailVersion = viewModel.thumbnailVersion)
                         }
                     }
                 }
@@ -1213,7 +1225,7 @@ private fun EmptyFolder(language: AppLanguage, searching: Boolean) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FileListItem(entry: FileEntry, language: AppLanguage, compact: Boolean, selected: Boolean, selectionActive: Boolean, onOpenDirectory: (FileEntry) -> Unit, onOpenFile: (FileEntry) -> Unit, onToggleSelection: (FileEntry) -> Unit, onInfo: (FileEntry) -> Unit, showThumbnails: Boolean = false, thumbnailSource: (FileEntry) -> File? = { null }, onNeedThumbnail: (FileEntry) -> Unit = {}, thumbnailVersion: Int = 0, interactive: Boolean = true) {
+private fun FileListItem(entry: FileEntry, language: AppLanguage, compact: Boolean, selected: Boolean, selectionActive: Boolean, onOpenDirectory: (FileEntry) -> Unit, onOpenFile: (FileEntry) -> Unit, onToggleSelection: (FileEntry) -> Unit, onInfo: (FileEntry) -> Unit, showThumbnails: Boolean = false, thumbnailSource: (FileEntry) -> File? = { null }, onNeedThumbnail: (FileEntry) -> Unit = {}, thumbnailVersion: Int = 0) {
     val icon = iconFor(entry)
     val container = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow
     val baseCorner = if (compact) 14.dp else 20.dp
@@ -1221,9 +1233,7 @@ private fun FileListItem(entry: FileEntry, language: AppLanguage, compact: Boole
     LaunchedEffect(selected) { selectionMorph.animateTo(if (selected) 1f else 0f, tween(220)) }
     val itemShape = (RoundedCornerShape(baseCorner).lerp(CircleShape, selectionMorph.value) as RoundedCornerShape)
     if (showThumbnails) LaunchedEffect(entry.uri, thumbnailVersion) { onNeedThumbnail(entry) }
-    val itemModifier = Modifier.fillMaxWidth().animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)).clip(itemShape)
-    val clickModifier = if (interactive) itemModifier.clickable { if (selectionActive || selected) onToggleSelection(entry) else if (entry.isDirectory) onOpenDirectory(entry) else onOpenFile(entry) } else itemModifier
-    Surface(shape = itemShape, color = container, modifier = clickModifier) {
+    Surface(shape = itemShape, color = container, modifier = Modifier.fillMaxWidth().animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)).clip(itemShape).combinedClickable(onClick = { if (selectionActive || selected) onToggleSelection(entry) else if (entry.isDirectory) onOpenDirectory(entry) else onOpenFile(entry) }, onLongClick = {})) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp, vertical = if (compact) 7.dp else 11.dp)) {
             Box {
                 FileGlyph(icon, entry.isDirectory, entry = entry, showThumbnails = showThumbnails, thumbnailFile = thumbnailSource(entry), versionKey = thumbnailVersion)
@@ -1252,7 +1262,7 @@ private fun FileGridItem(entry: FileEntry, language: AppLanguage, selected: Bool
     LaunchedEffect(selected) { selectionMorph.animateTo(if (selected) 1f else 0f, tween(220)) }
     val itemShape = (RoundedCornerShape(16.dp).lerp(CircleShape, selectionMorph.value) as RoundedCornerShape)
     if (showThumbnails) LaunchedEffect(entry.uri, thumbnailVersion) { onNeedThumbnail(entry) }
-    ElevatedCard(shape = itemShape, colors = CardDefaults.elevatedCardColors(containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow), modifier = Modifier.fillMaxWidth().animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)).clip(itemShape)) {
+    ElevatedCard(shape = itemShape, colors = CardDefaults.elevatedCardColors(containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow), modifier = Modifier.fillMaxWidth().animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)).clip(itemShape).combinedClickable(onClick = { if (selectionActive || selected) onToggleSelection(entry) else if (entry.isDirectory) onOpenDirectory(entry) else onOpenFile(entry) }, onLongClick = {})) {
         Column(Modifier.padding(14.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 FileGlyph(iconFor(entry), entry.isDirectory, size = 36.dp, entry = entry, showThumbnails = showThumbnails, thumbnailFile = thumbnailSource(entry), versionKey = thumbnailVersion)
@@ -1591,13 +1601,9 @@ private fun StorageRing(categories: List<StorageCategory>, total: Long, modifier
         var start = -90f
         categories.filter { it.value > 0L }.forEach { category ->
             val sweep = category.value.toFloat() / total.toFloat() * 360f * progress
-            if (sweep >= 3f) {
-                if (sweep <= minimumGap) {
-                    drawArc(category.color, start, sweep, false, topLeft, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
-                } else {
-                    val gap = (sweep * 0.15f).coerceIn(minimumGap, 12f)
-                    drawArc(category.color, start + gap / 2f, (sweep - gap).coerceAtLeast(0f), false, topLeft, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
-                }
+            if (sweep > minimumGap) {
+                val gap = (sweep * 0.15f).coerceIn(minimumGap, 12f)
+                drawArc(category.color, start + gap / 2f, (sweep - gap).coerceAtLeast(0f), false, topLeft, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
             }
             start += sweep
         }

@@ -678,8 +678,10 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
             items.forEach { entry ->
                 var done = false
                 var attempts = 0
+                val extension = if (entry.isDirectory) "" else entry.name.substringAfterLast('.', "").let { if (it.isEmpty()) "" else ".$it" }
+                val stem = if (entry.isDirectory) base else base.substringBeforeLast('.', base)
                 while (!done && attempts < 50) {
-                    val candidate = if (counter == 0) base else "$base ($counter)"
+                    val candidate = (if (counter == 0) stem else "$stem ($counter)") + extension
                     if (entry.name == candidate) {
                         renamed++
                         counter++
