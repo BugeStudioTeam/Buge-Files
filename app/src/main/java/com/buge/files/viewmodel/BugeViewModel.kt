@@ -543,6 +543,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         searchQuery = query
         if (query.isBlank()) { _searchResults.value = emptyList(); return }
         val root = _currentRoot.value ?: return
+        _searchResults.value = emptyList()
         loadingJob?.cancel()
         loadingJob = viewModelScope.launch {
             isLoading = true
