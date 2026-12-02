@@ -90,6 +90,7 @@ class MainActivity : ComponentActivity() {
                 onOpenFile = ::openFile,
                 onOpenWith = ::openWith,
                 onOpenWithType = ::openWithType,
+                onOpenWithPackage = ::openWithPackage,
                 onInstallApk = ::installApk,
                 onShareFiles = ::shareFiles,
                 pickOnly = selectMode,
@@ -192,6 +193,20 @@ class MainActivity : ComponentActivity() {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         runCatching { startActivity(Intent.createChooser(intent, "Open with")) }
+            .onFailure { Toast.makeText(this, "No compatible app found", Toast.LENGTH_SHORT).show() }
+    }
+
+    private fun openWithPackage(file: FileEntry, packageName: String, mime: String) {
+        val uri = safeUri(file) ?: run {
+            Toast.makeText(this, "The selected file is no longer available", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, mime)
+            setPackage(packageName)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        runCatching { startActivity(intent) }
             .onFailure { Toast.makeText(this, "No compatible app found", Toast.LENGTH_SHORT).show() }
     }
 
