@@ -389,7 +389,7 @@ fun BugeApp(
                             },
                             onCompress = { showCompress = true },
                             onShare = { onShareFiles(selected) },
-                            onDelete = { deleteRequest = selected },
+                            onDelete = { deleteRequest = viewModel.selectedEntries() },
                             canFavorite = selected.any { !it.isDirectory },
                             onFavorite = { selected.filterNot { it.isDirectory }.forEach(viewModel::toggleFileFavorite) },
                             canExtract = selected.any { it.isZipContainer() },
@@ -760,6 +760,7 @@ private fun BugeTopBar(
                     IconButton(onClick = onSelectAll) { Icon(Icons.Outlined.SelectAll, language.t("select_all")) }
                     IconButton(onClick = onCopy) { Icon(Icons.Outlined.ContentCopy, language.t("copy")) }
                     IconButton(onClick = onCut) { Icon(Icons.Outlined.ContentCut, language.t("cut")) }
+                    IconButton(onClick = onDelete) { Icon(Icons.Outlined.DeleteOutline, language.t("delete")) }
                     Box {
                         IconButton(onClick = { selectionMenu = true }) { Icon(Icons.Outlined.MoreVert, language.t("details")) }
                         DropdownMenu(expanded = selectionMenu, onDismissRequest = { selectionMenu = false }) {
