@@ -157,7 +157,7 @@ class FileRepository(
                 return@withContext output.lineSequence().filter { it.isNotBlank() }.map { path ->
                     val file = File(path)
                     FileEntry(Uri.fromFile(file), file.name, mimeForName(file.name), false, 0L, 0L, 0)
-                }.sortedWith(entryComparator(SortOption.NAME, true))
+                }.sortedWith(entryComparator(SortOption.NAME, true)).toList()
             }
             val queue = ArrayDeque<File>(); queue += root
             var scanned = 0
