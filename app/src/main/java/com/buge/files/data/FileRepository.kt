@@ -152,23 +152,29 @@ class FileRepository(
         val results = mutableListOf<FileEntry>()
         if (isDirect(rootUri)) {
             val root = direct(rootUri) ?: return@withContext emptyList()
-            val rootChildren = root.listFiles()
-            if ((needsElevation(root) || rootChildren.isNullOrEmpty()) && elevatedEnabled()) {
-                return@withContext searchViaShell(root, needle) ?: emptyList()
-            }
             val queue = ArrayDeque<File>(); queue += root
+            val visited = mutableSetOf<String>()
             var scanned = 0
-            while (queue.isNotEmpty() && scanned < 50_000 && results.size < 1000) {
+            while (queue.isNotEmpty() && scanned < 200_000 && results.size < 2000) {
                 val current = queue.removeFirst()
-                current.listFiles().orEmpty().forEach { child ->
+                val key = runCatching { current.canonicalPath }.getOrDefault(current.absolutePath)
+                if (!visited.add(key)) continue
+                val javaChildren = if (!needsElevation(current) && current.canRead()) current.listFiles() else null
+                val useShell = javaChildren == null && elevatedEnabled()
+                val children = if (useShell) listSearchChildren(current) else javaChildren.orEmpty().map { SearchChild(it.name, it.isDirectory) }
+                children.forEach { child ->
                     scanned++
                     if (!showHidden && child.name.startsWith('.')) return@forEach
-                    if (child.name.lowercase(Locale.ROOT).contains(needle)) results += toEntry(child)
-                    if (child.isDirectory) queue += child
+                    val childFile = File(current, child.name)
+                    if (child.name.lowercase(Locale.ROOT).contains(needle)) {
+                        results += if (useShell) {
+                            FileEntry(Uri.fromFile(childFile), child.name, if (child.isDirectory) null else mimeForName(child.name), child.isDirectory, 0L, 0L, if (child.isDirectory) -1 else 0)
+                        } else {
+                            toEntry(childFile)
+                        }
+                    }
+                    if (child.isDirectory && !shouldSkipSearchDir(current, child.name)) queue += childFile
                 }
-            }
-            if (results.isEmpty() && elevatedEnabled()) {
-                searchViaShell(root, needle)?.let { return@withContext it }
             }
         } else {
             val root = documentTree(rootUri) ?: return@withContext emptyList()
@@ -187,12 +193,22 @@ class FileRepository(
         results.sortedWith(entryComparator(SortOption.NAME, true))
     }
 
-    private fun searchViaShell(root: File, needle: String): List<FileEntry>? {
-        val output = runElevated("find ${shellQuote(root.path)} -type f -iname ${shellQuote("*$needle*")} 2>/dev/null | head -2000") ?: return null
-        return output.lineSequence().filter { it.isNotBlank() }.map { path ->
-            val file = File(path)
-            FileEntry(Uri.fromFile(file), file.name, mimeForName(file.name), false, 0L, 0L, 0)
-        }.sortedWith(entryComparator(SortOption.NAME, true)).toList()
+    private data class SearchChild(val name: String, val isDirectory: Boolean)
+
+    private fun listSearchChildren(directory: File): List<SearchChild> {
+        val output = runElevated("ls -1Ap ${shellQuote(directory.path)}") ?: return emptyList()
+        return output.lineSequence().mapNotNull { raw ->
+            if (raw.isBlank()) return@mapNotNull null
+            val isDirectory = raw.endsWith('/')
+            val name = raw.removeSuffix("/")
+            if (name.isBlank() || name == "." || name == "..") return@mapNotNull null
+            SearchChild(name, isDirectory)
+        }.toList()
+    }
+
+    private fun shouldSkipSearchDir(parent: File, name: String): Boolean {
+        if (parent.path != "/") return false
+        return File(parent, name).path in setOf("/proc", "/sys", "/dev", "/acct", "/config", "/d")
     }
 
     suspend fun calculateStorage(rootUri: Uri, showHidden: Boolean): StorageBreakdown = withContext(Dispatchers.IO) {
