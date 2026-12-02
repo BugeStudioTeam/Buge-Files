@@ -7,6 +7,7 @@ package com.buge.files
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
@@ -192,6 +193,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -254,6 +256,7 @@ fun BugeApp(
     onOpenFile: (FileEntry) -> Unit,
     onOpenWith: (FileEntry) -> Unit = onOpenFile,
     onOpenWithType: (FileEntry, String) -> Unit = { entry, _ -> onOpenFile(entry) },
+    onOpenWithPackage: (FileEntry, String, String) -> Unit = { entry, _, _ -> onOpenFile(entry) },
     onInstallApk: (FileEntry) -> Unit,
     onShareFiles: (List<FileEntry>) -> Unit,
     pickOnly: Boolean = false,
@@ -539,7 +542,7 @@ fun BugeApp(
             }
         }
         if (showCompress) {
-            NameDialog(language.t("compress"), language.t("archive_name"), language, initialValue = "Buge Archive.zip", confirmLabel = language.t("compress"), onDismiss = { showCompress = false }) {
+            NameDialog(language.t("compress"), language.t("archive_name"), language, initialValue = "Archive.zip", confirmLabel = language.t("compress"), onDismiss = { showCompress = false }) {
                 viewModel.compressSelected(it); showCompress = false
             }
         }
@@ -559,36 +562,43 @@ fun BugeApp(
             }
         }
         openAsTarget?.let { target ->
-            val types = listOf(
-                OpenAsType("Text", "text/plain", Icons.Outlined.Description, "Plain text and source code"),
-                OpenAsType("Image", "image/*", Icons.Outlined.Image, "Photos and pictures"),
-                OpenAsType("Video", "video/*", Icons.Outlined.VideoFile, "Movies and video clips"),
-                OpenAsType("Audio", "audio/*", Icons.Outlined.AudioFile, "Music and sound files"),
-                OpenAsType("Archive", "application/zip", Icons.Outlined.Archive, "ZIP and compressed files"),
-                OpenAsType("Any", "*/*", Icons.Outlined.FileOpen, "Let another app decide")
-            )
+            val mime = target.mimeType ?: "*/*"
+            val apps = remember(target.uri, mime) {
+                val manager = context.packageManager
+                val intent = Intent(Intent.ACTION_VIEW).apply { type = mime }
+                manager.queryIntentActivities(intent, 0)
+                    .mapNotNull { info ->
+                        val packageName = info.activityInfo?.packageName ?: return@mapNotNull null
+                        if (packageName == context.packageName) return@mapNotNull null
+                        val icon = runCatching { info.loadIcon(manager).toBitmap(96, 96).asImageBitmap() }.getOrNull()
+                        OpenWithApp(packageName, info.loadLabel(manager).toString(), icon)
+                    }
+                    .distinctBy { it.packageName }
+                    .sortedBy { it.label.lowercase() }
+            }
             AlertDialog(
                 onDismissRequest = { openAsTarget = null },
                 title = { Text(language.t("open_as")) },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        types.forEach { type ->
-                            val typeShape = RoundedCornerShape(16.dp)
-                            Surface(shape = typeShape, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().clip(typeShape).clickable {
-                                openAsTarget = null
-                                onOpenWithType(target, type.mime)
-                            }) {
-                                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(40.dp)) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(type.icon, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(22.dp))
-                                        }
+                    if (apps.isEmpty()) {
+                        Text("No apps found", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.heightIn(max = 420.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(apps, key = { it.packageName }) { app ->
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable {
+                                        openAsTarget = null
+                                        onOpenWithPackage(target, app.packageName, mime)
+                                    }.padding(8.dp)
+                                ) {
+                                    if (app.icon != null) {
+                                        androidx.compose.foundation.Image(bitmap = app.icon, contentDescription = app.label, modifier = Modifier.size(48.dp))
+                                    } else {
+                                        Icon(Icons.Outlined.FileOpen, null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
                                     }
-                                    Spacer(Modifier.width(12.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text(type.label, style = MaterialTheme.typography.titleMedium)
-                                        Text(type.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(app.label, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                                 }
                             }
                         }
@@ -1284,7 +1294,7 @@ private fun DirectStoragePermissionScreen(modifier: Modifier, language: AppLangu
     }
 }
 
-private data class OpenAsType(val label: String, val mime: String, val icon: ImageVector, val description: String)
+private data class OpenWithApp(val packageName: String, val label: String, val icon: ImageBitmap?)
 
 @Composable
 private fun SearchLoadingState(language: AppLanguage) {
