@@ -16,6 +16,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -87,6 +88,8 @@ class MainActivity : ComponentActivity() {
                 onRequestFolder = { folderPicker.launch(null) },
                 onRequestDirectStorage = ::requestDirectStorageAccess,
                 onOpenFile = ::openFile,
+                onOpenWith = ::openWith,
+                onOpenWithType = ::openWithType,
                 onInstallApk = ::installApk,
                 onShareFiles = ::shareFiles,
                 pickOnly = selectMode,
@@ -101,6 +104,24 @@ class MainActivity : ComponentActivity() {
                 }
             )
         }
+        if (intent?.action == Intent.ACTION_VIEW) {
+            intent.data?.let { uri ->
+                val name = displayName(uri)
+                val mime = contentResolver.getType(uri)
+                val entry = FileEntry(uri, name, mime, false, 0L, 0L)
+                window.decorView.post { viewModel.openEntry(entry) { openFile(it) } }
+            }
+        }
+    }
+
+    private fun displayName(uri: Uri): String {
+        if (uri.scheme == ContentResolver.SCHEME_FILE) return uri.path?.let { File(it).name } ?: "file"
+        val name = runCatching {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+        }.getOrNull()
+        return name?.takeIf { it.isNotBlank() } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "file"
     }
 
     private fun collectIncomingUris(source: Intent?): List<Uri> {
@@ -150,6 +171,28 @@ class MainActivity : ComponentActivity() {
             if (needed.isEmpty()) viewModel.refreshDirectStorageAccess(preferDirect = true)
             else legacyStoragePermission.launch(needed.toTypedArray())
         }
+    }
+
+    private fun openWith(file: FileEntry) {
+        val uri = safeUri(file) ?: run {
+            Toast.makeText(this, "The selected file is no longer available", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val mime = file.mimeType ?: contentResolver.getType(uri) ?: "*/*"
+        openWithType(file, mime)
+    }
+
+    private fun openWithType(file: FileEntry, mime: String) {
+        val uri = safeUri(file) ?: run {
+            Toast.makeText(this, "The selected file is no longer available", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, mime)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        runCatching { startActivity(Intent.createChooser(intent, "Open with")) }
+            .onFailure { Toast.makeText(this, "No compatible app found", Toast.LENGTH_SHORT).show() }
     }
 
     private fun openFile(file: FileEntry) {

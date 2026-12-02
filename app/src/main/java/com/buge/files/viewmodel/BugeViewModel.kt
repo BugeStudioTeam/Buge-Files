@@ -109,6 +109,8 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         private set
     var returnDestination by mutableStateOf<AppDestination?>(null)
         private set
+    var lastLeftUri by mutableStateOf<Uri?>(null)
+        private set
     var navigationPath by mutableStateOf<List<RootLocation>>(emptyList())
         private set
     var sortOption by mutableStateOf(SortOption.NAME)
@@ -420,6 +422,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun selectRoot(location: RootLocation, reportFailure: Boolean = false) {
         returnDestination = null
+        lastLeftUri = null
         navigationDirection = NavigationDirection.FORWARD
         archiveStack.clear()
         _currentRoot.value = location
@@ -432,6 +435,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openBookmark(location: RootLocation) {
         returnDestination = AppDestination.FAVORITES
+        lastLeftUri = null
         navigationDirection = NavigationDirection.FORWARD
         archiveStack.clear()
         destination = AppDestination.BROWSE
@@ -510,6 +514,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openDirectory(entry: FileEntry) {
         if (!entry.isDirectory) return
+        lastLeftUri = null
         navigationDirection = NavigationDirection.FORWARD
         navigationPath = navigationPath + RootLocation(entry.uri, entry.name)
         selection = emptySet()
@@ -517,6 +522,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun navigateTo(index: Int) {
+        if (index + 1 < navigationPath.size) lastLeftUri = navigationPath.lastOrNull()?.uri
         navigationDirection = if (index + 1 < navigationPath.size) NavigationDirection.BACK else NavigationDirection.FORWARD
         navigationPath = navigationPath.take(index + 1)
         selection = emptySet()
@@ -525,6 +531,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun navigateUp(): Boolean {
         if (navigationPath.size <= 1) return false
+        lastLeftUri = navigationPath.lastOrNull()?.uri
         navigationDirection = NavigationDirection.BACK
         navigationPath = navigationPath.dropLast(1)
         selection = emptySet()
@@ -536,6 +543,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         searchQuery = query
         if (query.isBlank()) { _searchResults.value = emptyList(); return }
         val root = _currentRoot.value ?: return
+        _searchResults.value = emptyList()
         loadingJob?.cancel()
         loadingJob = viewModelScope.launch {
             isLoading = true
@@ -678,8 +686,10 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
             items.forEach { entry ->
                 var done = false
                 var attempts = 0
+                val extension = if (entry.isDirectory) "" else entry.name.substringAfterLast('.', "").let { if (it.isEmpty()) "" else ".$it" }
+                val stem = if (entry.isDirectory) base else base.substringBeforeLast('.', base)
                 while (!done && attempts < 50) {
-                    val candidate = if (counter == 0) base else "$base ($counter)"
+                    val candidate = (if (counter == 0) stem else "$stem ($counter)") + extension
                     if (entry.name == candidate) {
                         renamed++
                         counter++
@@ -701,6 +711,26 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun extractSelected() {
+        val archives = selectedEntries().filter { it.isZipContainer() }
+        val destination = navigationPath.lastOrNull()?.uri ?: return
+        if (archives.isEmpty()) return
+        viewModelScope.launch {
+            isLoading = true
+            var extracted = 0
+            var failed = 0
+            archives.forEach { archive ->
+                val local = if (needsMaterialize(archive)) materialize(archive) ?: archive else archive
+                val result = advancedToolsRepository.extractZip(local.uri, destination)
+                if (result.success) extracted++ else failed++
+            }
+            isLoading = false
+            showMessage(if (failed == 0) "Extracted $extracted archive(s)" else "Extracted $extracted archive(s); $failed failed")
+            clearSelection()
+            refresh()
+        }
+    }
+
     fun compressSelected(archiveName: String) {
         val items = selectedEntries()
         if (items.isEmpty()) return
@@ -714,6 +744,8 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         clearSelection()
         showMessage(_settings.value.language.resolved().t("tasks_added"))
     }
+
+    fun updateSelection(uris: Set<Uri>) { selection = uris }
 
     fun setActiveTask(id: Long) { activeTaskId = id }
 
