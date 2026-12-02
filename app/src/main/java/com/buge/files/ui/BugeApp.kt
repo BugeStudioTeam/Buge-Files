@@ -714,6 +714,13 @@ fun BugeApp(
                 onDelete = { deleteRequest = listOf(file); viewModel.dismissInfo() }
             )
         }
+        if (viewModel.archivePasswordTarget != null) {
+            ArchivePasswordDialog(
+                language = language,
+                onDismiss = viewModel::cancelArchivePassword,
+                onConfirm = viewModel::openArchiveWithPassword
+            )
+        }
         if (viewModel.updateDialogVisible) {
             UpdateCheckDialog(
                 language = language,
@@ -2611,6 +2618,30 @@ private fun CompressArchiveDialog(language: AppLanguage, onDismiss: () -> Unit, 
 private fun NameDialog(title: String, hint: String, language: AppLanguage, initialValue: String = "", confirmLabel: String = language.t("create"), onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
     var value by remember { mutableStateOf(initialValue) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = { OutlinedTextField(value = value, onValueChange = { value = it }, label = { Text(hint) }, singleLine = true) }, confirmButton = { TextButton(onClick = { onConfirm(value.trim()) }, enabled = value.trim().isNotEmpty()) { Text(confirmLabel) } }, dismissButton = { TextButton(onClick = onDismiss) { Text(language.t("cancel")) } })
+}
+
+@Composable
+private fun ArchivePasswordDialog(language: AppLanguage, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+    var password by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Password") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("This archive is password protected", style = MaterialTheme.typography.bodyMedium)
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("Password") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { onConfirm(password) }, enabled = password.isNotEmpty()) { Text("Open") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(language.t("cancel")) } }
+    )
 }
 
 @Composable
