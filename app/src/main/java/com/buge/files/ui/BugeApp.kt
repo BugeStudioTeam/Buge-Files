@@ -460,7 +460,7 @@ fun BugeApp(
                                 activeTask = activeTask,
                                 taskCount = tasks.size,
                                 selection = viewModel.selection,
-                                onSelectionChange = viewModel::setSelection,
+                                onSelectionChange = viewModel::updateSelection,
                                 isBookmarked = viewModel.navigationPath.lastOrNull()?.let(viewModel::isBookmarked) ?: false,
                                 collapseOnSearch = !settings.keepSearchOnEnter,
                                 onRequestFolder = onRequestFolder,
