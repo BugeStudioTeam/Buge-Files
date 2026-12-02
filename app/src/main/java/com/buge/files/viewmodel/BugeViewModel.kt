@@ -141,6 +141,8 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
     var message by mutableStateOf<String?>(null)
         private set
     var pendingInfo by mutableStateOf<FileEntry?>(null)
+    var archivePasswordTarget by mutableStateOf<FileEntry?>(null)
+        private set
         private set
 
     fun browseScrollPosition(path: List<RootLocation>): BrowseScrollPosition? =
@@ -763,8 +765,9 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         _tasks.value = _tasks.value.map { if (it.id == id) transform(it) else it }
     }
 
-    fun openArchive(entry: FileEntry) {
+    fun openArchive(entry: FileEntry, password: String = "") {
         viewModelScope.launch {
+            archivePasswordTarget = null
             isLoading = true
             val source = materialize(entry)
             if (source == null) {
@@ -775,10 +778,10 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
             val directory = File(getApplication<Application>().cacheDir, "archives/${entry.uri.hashCode()}")
             directory.deleteRecursively()
             directory.mkdirs()
-            val result = advancedToolsRepository.extractArchive(source.uri, Uri.fromFile(directory))
+            val result = advancedToolsRepository.extractArchive(source.uri, Uri.fromFile(directory), password)
             isLoading = false
             if (!result.success) {
-                showMessage(result.message)
+                if (password.isBlank()) archivePasswordTarget = entry else showMessage(result.message)
                 return@launch
             }
             navigationDirection = NavigationDirection.FORWARD
@@ -792,6 +795,16 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
             destination = AppDestination.BROWSE
             refresh()
         }
+    }
+
+    fun cancelArchivePassword() {
+        archivePasswordTarget = null
+    }
+
+    fun openArchiveWithPassword(password: String) {
+        val target = archivePasswordTarget ?: return
+        archivePasswordTarget = null
+        openArchive(target, password)
     }
 
     fun hasReturnDestination(): Boolean = returnDestination != null
