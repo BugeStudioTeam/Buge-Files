@@ -30,6 +30,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -148,6 +149,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ProgressIndicatorDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
@@ -850,20 +852,32 @@ private fun CreateFabMenu(expanded: Boolean, language: AppLanguage, onToggle: ()
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BugeNavigationBar(destination: AppDestination, language: AppLanguage, showRecents: Boolean, onSelect: (AppDestination) -> Unit, modifier: Modifier = Modifier) {
     NavigationBar(modifier = modifier) {
         navigationItems(language, showRecents).forEach { item ->
-            NavigationBarItem(selected = destination == item.first, onClick = { onSelect(item.first) }, icon = { Icon(item.second, null) }, label = { Text(item.third) })
+            NavigationBarItem(
+                selected = destination == item.first,
+                onClick = { onSelect(item.first) },
+                icon = { Icon(item.second, null) },
+                label = { Text(item.third, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, modifier = Modifier.basicMarquee()) }
+            )
         }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BugeNavigationRail(destination: AppDestination, language: AppLanguage, showRecents: Boolean, onSelect: (AppDestination) -> Unit) {
     NavigationRail(modifier = Modifier.fillMaxHeight()) {
         navigationItems(language, showRecents).forEach { item ->
-            NavigationRailItem(selected = destination == item.first, onClick = { onSelect(item.first) }, icon = { Icon(item.second, null) }, label = { Text(item.third) })
+            NavigationRailItem(
+                selected = destination == item.first,
+                onClick = { onSelect(item.first) },
+                icon = { Icon(item.second, null) },
+                label = { Text(item.third, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, modifier = Modifier.basicMarquee()) }
+            )
         }
     }
 }
@@ -1709,6 +1723,12 @@ private fun StorageScreen(
 private data class StorageCategory(val label: String, val value: Long, val count: Int, val color: Color, val icon: ImageVector)
 
 @Composable
+private fun AnimatedProgressBar(progress: Float, color: Color, modifier: Modifier = Modifier, trackColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+    val animated by animateFloatAsState(targetValue = progress.coerceIn(0f, 1f), animationSpec = ProgressIndicatorDefaults.ProgressAnimationSpec, label = "storageProgress")
+    LinearProgressIndicator(progress = { animated }, modifier = modifier.clip(CircleShape), color = color, trackColor = trackColor)
+}
+
+@Composable
 private fun StorageSummaryCard(categories: List<StorageCategory>, data: StorageBreakdown) {
     val total = data.total
     val used = if (data.capacity > 0L) (data.capacity - data.free).coerceAtLeast(total) else total
@@ -1727,9 +1747,7 @@ private fun StorageSummaryCard(categories: List<StorageCategory>, data: StorageB
             }
             if (data.capacity > 0L) {
                 Spacer(Modifier.height(18.dp))
-                Box(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
-                    Box(Modifier.fillMaxWidth(usedFraction).fillMaxHeight().clip(CircleShape).background(MaterialTheme.colorScheme.primary))
-                }
+                AnimatedProgressBar(usedFraction, MaterialTheme.colorScheme.primary, Modifier.fillMaxWidth().height(10.dp))
                 Spacer(Modifier.height(8.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("Free ${formatBytes(data.free)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
@@ -1749,16 +1767,14 @@ private fun StorageRing(categories: List<StorageCategory>, total: Long, modifier
         val topLeft = Offset((size.width - diameter) / 2f, (size.height - diameter) / 2f)
         val arcSize = Size(diameter, diameter)
         if (total <= 0L) return@Canvas
-        val radius = diameter / 2f
-        val capDegrees = if (radius > 0f) stroke / radius * 57.2958f else 0f
-        val minimumGap = capDegrees + 2f
+        val visible = categories.filter { it.value > 0L && it.value.toFloat() / total.toFloat() * 360f >= 3f }
+        val visibleTotal = visible.sumOf { it.value }.toFloat()
+        if (visibleTotal <= 0f) return@Canvas
         var start = -90f
-        categories.filter { it.value > 0L }.forEach { category ->
-            val sweep = category.value.toFloat() / total.toFloat() * 360f * progress
-            if (sweep > minimumGap) {
-                val gap = (sweep * 0.15f).coerceIn(minimumGap, 12f)
-                drawArc(category.color, start + gap / 2f, (sweep - gap).coerceAtLeast(0f), false, topLeft, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
-            }
+        visible.forEach { category ->
+            val sweep = category.value.toFloat() / visibleTotal * 360f * progress
+            val gap = (sweep * 0.15f).coerceAtMost(12f)
+            drawArc(category.color, start + gap / 2f, (sweep - gap).coerceAtLeast(0f), false, topLeft, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
             start += sweep
         }
     }
@@ -1796,9 +1812,7 @@ private fun StorageCategoriesCard(categories: List<StorageCategory>, total: Long
                             Text(formatBytes(category.value), style = MaterialTheme.typography.labelLarge)
                         }
                         Spacer(Modifier.height(6.dp))
-                        Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
-                            Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().clip(CircleShape).background(category.color))
-                        }
+                        AnimatedProgressBar(fraction, category.color, Modifier.fillMaxWidth().height(8.dp))
                         Spacer(Modifier.height(4.dp))
                         Text("${category.count} ${language.t("files")} · ${(fraction * 100).toInt()}%", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
