@@ -1656,6 +1656,7 @@ private fun StorageScreen(
         StorageCategory(language.t("archives"), data.archives, data.archiveFiles, Color(0xFF3D9BFF), Icons.Outlined.Archive),
         StorageCategory(language.t("other"), data.other, data.otherFiles, Color(0xFF8BC34A), Icons.Outlined.FileOpen)
     )
+    val visibleCategories = categories.filter { it.value > 0L || it.count > 0 }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -1684,7 +1685,7 @@ private fun StorageScreen(
         if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         item {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            StorageSummaryCard(categories, data)
+            StorageSummaryCard(visibleCategories, data)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 StorageStatCard(formatCount(data.files), language.t("files"), Icons.Outlined.FileOpen, Color(0xFF7C4DFF), RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomEnd = 4.dp, bottomStart = 24.dp), Modifier.weight(1f))
                 StorageStatCard(formatCount(data.folders), language.t("folders"), Icons.Outlined.FolderOpen, Color(0xFFFF7A00), RoundedCornerShape(4.dp), Modifier.weight(1f))
@@ -1699,13 +1700,11 @@ private fun StorageScreen(
             }
             }
         }
-        item { Text("By type", style = MaterialTheme.typography.titleLarge) }
-        item {
-            if (data.files == 0 && data.total == 0L && !loading) {
-                EmptyStorageState(language)
-            } else {
-                StorageCategoriesCard(categories, data.total, language)
-            }
+        if (visibleCategories.isNotEmpty()) {
+            item { Text("By type", style = MaterialTheme.typography.titleLarge) }
+            item { StorageCategoriesCard(visibleCategories, data.total, language) }
+        } else if (!loading) {
+            item { EmptyStorageState(language) }
         }
         if (data.largestFiles.isNotEmpty()) {
             item { Text("Largest files", style = MaterialTheme.typography.titleLarge) }
@@ -1724,8 +1723,12 @@ private data class StorageCategory(val label: String, val value: Long, val count
 
 @Composable
 private fun AnimatedProgressBar(progress: Float, color: Color, modifier: Modifier = Modifier, trackColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest) {
-    val animated by animateFloatAsState(targetValue = progress.coerceIn(0f, 1f), animationSpec = ProgressIndicatorDefaults.ProgressAnimationSpec, label = "storageProgress")
-    LinearProgressIndicator(progress = { animated }, modifier = modifier.clip(CircleShape), color = color, trackColor = trackColor)
+    val animatedProgress by animateFloatAsState(
+        targetValue = progress.coerceIn(0f, 1f),
+        animationSpec = ProgressIndicatorDefaults.ProgressAnimationSpec,
+        label = "storageProgress"
+    )
+    LinearProgressIndicator(progress = { animatedProgress }, modifier = modifier.clip(CircleShape), color = color, trackColor = trackColor)
 }
 
 @Composable
