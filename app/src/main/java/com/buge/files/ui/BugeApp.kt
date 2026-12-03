@@ -870,13 +870,13 @@ private fun BugeNavigationBar(destination: AppDestination, language: AppLanguage
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BugeNavigationRail(destination: AppDestination, language: AppLanguage, showRecents: Boolean, onSelect: (AppDestination) -> Unit) {
-    NavigationRail(modifier = Modifier.fillMaxHeight()) {
+    NavigationRail(modifier = Modifier.fillMaxHeight().width(80.dp)) {
         navigationItems(language, showRecents).forEach { item ->
             NavigationRailItem(
                 selected = destination == item.first,
                 onClick = { onSelect(item.first) },
                 icon = { Icon(item.second, null) },
-                label = { Text(item.third, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, modifier = Modifier.fillMaxWidth().basicMarquee()) }
+                label = { Text(item.third, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, modifier = Modifier.basicMarquee()) }
             )
         }
     }
