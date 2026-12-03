@@ -1770,14 +1770,19 @@ private fun StorageRing(categories: List<StorageCategory>, total: Long, modifier
         val topLeft = Offset((size.width - diameter) / 2f, (size.height - diameter) / 2f)
         val arcSize = Size(diameter, diameter)
         if (total <= 0L) return@Canvas
-        val visible = categories.filter { it.value > 0L && it.value.toFloat() / total.toFloat() * 360f >= 3f }
-        val visibleTotal = visible.sumOf { it.value }.toFloat()
+        val positive = categories.filter { it.value > 0L }.sortedByDescending { it.value }
+        if (positive.isEmpty()) return@Canvas
+        val visible = positive.filter { it.value.toFloat() / total.toFloat() >= 0.05f }
+        val shown = visible.ifEmpty { listOf(positive.first()) }
+        val visibleTotal = shown.sumOf { it.value }.toFloat()
         if (visibleTotal <= 0f) return@Canvas
+        val radius = diameter / 2f
+        val minGap = if (radius > 0f) stroke / radius * (180f / Math.PI.toFloat()) * 1.25f else 0f
         var start = -90f
-        visible.forEach { category ->
+        shown.forEach { category ->
             val sweep = category.value.toFloat() / visibleTotal * 360f * progress
-            val gap = (sweep * 0.15f).coerceAtMost(12f)
-            drawArc(category.color, start + gap / 2f, (sweep - gap).coerceAtLeast(0f), false, topLeft, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
+            val gap = if (shown.size > 1) minGap else 0f
+            if (sweep > gap) drawArc(category.color, start + gap / 2f, sweep - gap, false, topLeft, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
             start += sweep
         }
     }
