@@ -861,7 +861,7 @@ private fun BugeNavigationBar(destination: AppDestination, language: AppLanguage
                 selected = destination == item.first,
                 onClick = { onSelect(item.first) },
                 icon = { Icon(item.second, null) },
-                label = { Text(item.third, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, modifier = Modifier.fillMaxWidth().basicMarquee()) }
+                label = { Text(item.third, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, modifier = Modifier.basicMarquee()) }
             )
         }
     }
