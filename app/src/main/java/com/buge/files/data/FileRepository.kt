@@ -15,9 +15,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.nio.charset.StandardCharsets
 import java.util.Locale
 
 /**
@@ -98,10 +100,8 @@ class FileRepository(
         ).firstOrNull { File(it).exists() } ?: name
         val baseArgs = parts.drop(1)
         val useMountMaster = baseArgs.none { it == "-mm" || it == "--mount-master" } && supportsMountMaster(executable, baseArgs)
-        val args = baseArgs + (if (useMountMaster) listOf("-mm") else emptyList()) + listOf("-c", command)
-        val process = ProcessBuilder(listOf(executable) + args)
-            .redirectError(ProcessBuilder.Redirect.DISCARD)
-            .start()
+        val args = baseArgs + (if (useMountMaster) listOf("-mm") else emptyList()) + listOf("-c", "($command) 2>/dev/null")
+        val process = ProcessBuilder(listOf(executable) + args).start()
         process.inputStream.use { input ->
             val buffer = ByteArray(65536)
             while (true) {
