@@ -153,7 +153,7 @@ class FileRepository(
         if (isDirect(rootUri)) {
             val root = elevatedDirect(rootUri) ?: return@withContext emptyList()
             val queue = ArrayDeque<File>(); queue += root
-            if (root.path == "/" && !elevatedEnabled()) {
+            if (root.path == "/") {
                 listOf("/sdcard", "/storage/emulated/0", "/storage/self/primary").map(::File)
                     .filter { it.exists() && it.canRead() }
                     .forEach { queue += it }
