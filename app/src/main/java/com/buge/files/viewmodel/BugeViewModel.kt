@@ -71,6 +71,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
     private val updateRepository = UpdateRepository()
     private val settingsRepository = SettingsRepository(application)
     private var loadingJob: Job? = null
+    @Volatile private var searchGeneration = 0
     private var lastRootCommand: String? = "su"
     private val browseScrollPositions = mutableMapOf<String, BrowseScrollPosition>()
     private val archiveStack = ArrayDeque<ArchiveReturn>()
@@ -99,6 +100,8 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _searchResults = MutableStateFlow<List<FileEntry>>(emptyList())
     val searchResults: StateFlow<List<FileEntry>> = _searchResults.asStateFlow()
+    private val _searchPath = MutableStateFlow<String?>(null)
+    val searchPath: StateFlow<String?> = _searchPath.asStateFlow()
 
     private val _storage = MutableStateFlow(StorageBreakdown())
     val storage: StateFlow<StorageBreakdown> = _storage.asStateFlow()
@@ -542,29 +545,70 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updateSearch(query: String) {
         searchQuery = query
-        if (query.isBlank()) { _searchResults.value = emptyList(); return }
+        val generation = ++searchGeneration
+        if (query.isBlank()) {
+            _searchResults.value = emptyList()
+            _searchPath.value = null
+            isLoading = false
+            return
+        }
         val root = navigationPath.lastOrNull() ?: _currentRoot.value ?: return
         _searchResults.value = emptyList()
+        _searchPath.value = root.uri.path ?: root.uri.toString()
         loadingJob?.cancel()
         loadingJob = viewModelScope.launch {
             isLoading = true
-            _searchResults.value = runCatching {
+            var lastPathAt = 0L
+            var lastResultAt = 0L
+            val liveResults = mutableListOf<FileEntry>()
+            val result = runCatching {
                 if (SmbUri.isSmb(root.uri)) {
                     smbRepository.search(root.uri, query, _settings.value.showHidden)
                 } else {
-                    fileRepository.search(root.uri, query, _settings.value.showHidden)
+                    fileRepository.search(root.uri, query, _settings.value.showHidden,
+                        onPath = { path ->
+                            if (generation == searchGeneration) {
+                                val now = System.currentTimeMillis()
+                                if (now - lastPathAt >= 100L) {
+                                    lastPathAt = now
+                                    _searchPath.value = path
+                                }
+                            }
+                        },
+                        onResult = { entry ->
+                            if (generation == searchGeneration) {
+                                liveResults += entry
+                                val now = System.currentTimeMillis()
+                                if (now - lastResultAt >= 100L) {
+                                    lastResultAt = now
+                                    _searchResults.value = liveResults.toList()
+                                }
+                            }
+                        },
+                        isActive = { generation == searchGeneration }
+                    )
                 }
             }.getOrElse { error ->
-                showMessage(connectionMessage(error))
+                if (generation == searchGeneration) showMessage(connectionMessage(error))
                 emptyList()
             }
-            isLoading = false
+            if (generation == searchGeneration) {
+                _searchResults.value = result
+                _searchPath.value = null
+                isLoading = false
+            }
         }
     }
 
     fun setSearchActive(value: Boolean) {
         isSearching = value
-        if (!value) { searchQuery = ""; _searchResults.value = emptyList() }
+        if (!value) {
+            searchGeneration++
+            searchQuery = ""
+            _searchResults.value = emptyList()
+            _searchPath.value = null
+            isLoading = false
+        }
     }
 
     fun toggleSelection(entry: FileEntry) {

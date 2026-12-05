@@ -127,6 +127,7 @@
     <string name="favorite">Favorite</string>
     <string name="unfavorite">Remove favorite</string>
     <string name="loading">Loading…</string>
+    <string name="searching">Searching</string>
     <string name="access_note">Buge Files works only with locations you explicitly choose.</string>
     <string name="direct_storage">Direct storage</string>
     <string name="enable_storage">Enable storage access</string>

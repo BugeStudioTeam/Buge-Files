@@ -53,4 +53,21 @@ object ShizukuShell {
             ShellResult(remote.waitFor(), output)
         }.getOrNull()
     }
+
+    fun execStream(command: String, onOutput: (ByteArray, Int) -> Boolean): ShellResult? {
+        val binder = Shizuku.getBinder() ?: return null
+        return runCatching {
+            val service = IShizukuService.Stub.asInterface(ShizukuBinderWrapper(binder))
+            val remote = service.newProcess(arrayOf("sh", "-c", command), null, null)
+            ParcelFileDescriptor.AutoCloseInputStream(remote.getInputStream()).use { input ->
+                val buffer = ByteArray(65536)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    if (count > 0 && !onOutput(buffer, count)) break
+                }
+            }
+            ShellResult(remote.waitFor(), "")
+        }.getOrNull()
+    }
 }

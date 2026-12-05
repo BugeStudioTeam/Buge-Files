@@ -30,6 +30,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -148,6 +149,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ProgressIndicatorDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
@@ -276,6 +278,7 @@ fun BugeApp(
     val rootAvailable by viewModel.rootAvailable.collectAsStateWithLifecycle()
     val entries by viewModel.entries.collectAsStateWithLifecycle()
     val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
+    val searchPath by viewModel.searchPath.collectAsStateWithLifecycle()
     val storage by viewModel.storage.collectAsStateWithLifecycle()
     val tasks by viewModel.tasks.collectAsStateWithLifecycle()
     val language = settings.language.resolved()
@@ -460,6 +463,7 @@ fun BugeApp(
                                 path = viewModel.navigationPath,
                                 entries = if (viewModel.searchQuery.isBlank()) entries else searchResults,
                                 searchActive = viewModel.isSearching && viewModel.searchQuery.isNotBlank(),
+                                searchPath = searchPath,
                                 isLoading = viewModel.isLoading,
                                 viewMode = settings.viewMode,
                                 compact = settings.compactMode,
@@ -850,20 +854,32 @@ private fun CreateFabMenu(expanded: Boolean, language: AppLanguage, onToggle: ()
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BugeNavigationBar(destination: AppDestination, language: AppLanguage, showRecents: Boolean, onSelect: (AppDestination) -> Unit, modifier: Modifier = Modifier) {
     NavigationBar(modifier = modifier) {
         navigationItems(language, showRecents).forEach { item ->
-            NavigationBarItem(selected = destination == item.first, onClick = { onSelect(item.first) }, icon = { Icon(item.second, null) }, label = { Text(item.third) })
+            NavigationBarItem(
+                selected = destination == item.first,
+                onClick = { onSelect(item.first) },
+                icon = { Icon(item.second, null) },
+                label = { Text(item.third, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, modifier = Modifier.basicMarquee()) }
+            )
         }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BugeNavigationRail(destination: AppDestination, language: AppLanguage, showRecents: Boolean, onSelect: (AppDestination) -> Unit) {
-    NavigationRail(modifier = Modifier.fillMaxHeight()) {
+    NavigationRail(modifier = Modifier.fillMaxHeight().width(80.dp)) {
         navigationItems(language, showRecents).forEach { item ->
-            NavigationRailItem(selected = destination == item.first, onClick = { onSelect(item.first) }, icon = { Icon(item.second, null) }, label = { Text(item.third) })
+            NavigationRailItem(
+                selected = destination == item.first,
+                onClick = { onSelect(item.first) },
+                icon = { Icon(item.second, null) },
+                label = { Text(item.third, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, modifier = Modifier.basicMarquee()) }
+            )
         }
     }
 }
@@ -947,7 +963,7 @@ private suspend fun AwaitPointerEventScope.awaitLongPressIgnoringConsumption(poi
 @Composable
 private fun BrowseScreen(
     viewModel: BugeViewModel, modifier: Modifier, language: AppLanguage, root: RootLocation?, directStorageAvailable: Boolean, path: List<RootLocation>, entries: List<FileEntry>,
-    searchActive: Boolean, isLoading: Boolean, viewMode: ViewMode, compact: Boolean, showThumbnails: Boolean, activeTask: FileTask?, taskCount: Int, isBookmarked: Boolean, collapseOnSearch: Boolean,
+    searchActive: Boolean, searchPath: String?, isLoading: Boolean, viewMode: ViewMode, compact: Boolean, showThumbnails: Boolean, activeTask: FileTask?, taskCount: Int, isBookmarked: Boolean, collapseOnSearch: Boolean,
     selection: Set<Uri>, onSelectionChange: (Set<Uri>) -> Unit,
     onRequestFolder: () -> Unit, onRequestDirectStorage: () -> Unit, selectionActive: Boolean, onOpenDirectory: (FileEntry) -> Unit, onOpenFile: (FileEntry) -> Unit,
     onToggleSelection: (FileEntry) -> Unit, isSelected: (FileEntry) -> Boolean, onInfo: (FileEntry) -> Unit,
@@ -1224,7 +1240,7 @@ private fun BrowseScreen(
                 content = {
                     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
                         if (isLoading) {
-                            item { SearchLoadingState(language) }
+                            item { SearchLoadingState(language, searchPath) }
                         } else if (entries.isEmpty()) {
                             item { Text(language.t("no_results"), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center) }
                         }
@@ -1298,7 +1314,7 @@ private fun BrowseScreen(
                 }
             }
             if (isLoading && !isRefreshing && !searchActive) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp))
-            if (searchActive && isLoading) SearchLoadingState(language)
+            if (searchActive && isLoading) SearchLoadingState(language, searchPath)
             if (entries.isEmpty() && !isLoading) EmptyFolder(language, searchActive)
             if (viewMode == ViewMode.LIST) {
                 PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = onPullRefresh, modifier = Modifier.weight(1f)) {
@@ -1352,11 +1368,24 @@ private data class OpenWithApp(val packageName: String, val label: String, val i
 private data class OpenAsCategory(val label: String, val mime: String, val icon: ImageVector, val description: String)
 
 @Composable
-private fun SearchLoadingState(language: AppLanguage) {
+private fun SearchLoadingState(language: AppLanguage, path: String? = null) {
     Column(Modifier.fillMaxWidth().padding(vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         androidx.compose.material3.CircularProgressIndicator(Modifier.size(36.dp), strokeWidth = 3.dp)
         Spacer(Modifier.height(12.dp))
-        Text(language.t("loading"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(language.t("searching"), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.titleMedium)
+        if (!path.isNullOrBlank()) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                path,
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = FontFamily.Monospace,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)
+            )
+        }
     }
 }
 
@@ -1642,6 +1671,7 @@ private fun StorageScreen(
         StorageCategory(language.t("archives"), data.archives, data.archiveFiles, Color(0xFF3D9BFF), Icons.Outlined.Archive),
         StorageCategory(language.t("other"), data.other, data.otherFiles, Color(0xFF8BC34A), Icons.Outlined.FileOpen)
     )
+    val visibleCategories = categories.filter { it.value > 0L || it.count > 0 }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -1670,7 +1700,7 @@ private fun StorageScreen(
         if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         item {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            StorageSummaryCard(categories, data)
+            StorageSummaryCard(visibleCategories, data)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 StorageStatCard(formatCount(data.files), language.t("files"), Icons.Outlined.FileOpen, Color(0xFF7C4DFF), RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomEnd = 4.dp, bottomStart = 24.dp), Modifier.weight(1f))
                 StorageStatCard(formatCount(data.folders), language.t("folders"), Icons.Outlined.FolderOpen, Color(0xFFFF7A00), RoundedCornerShape(4.dp), Modifier.weight(1f))
@@ -1685,13 +1715,11 @@ private fun StorageScreen(
             }
             }
         }
-        item { Text("By type", style = MaterialTheme.typography.titleLarge) }
-        item {
-            if (data.files == 0 && data.total == 0L && !loading) {
-                EmptyStorageState(language)
-            } else {
-                StorageCategoriesCard(categories, data.total, language)
-            }
+        if (visibleCategories.isNotEmpty()) {
+            item { Text("By type", style = MaterialTheme.typography.titleLarge) }
+            item { StorageCategoriesCard(visibleCategories, data.total, language) }
+        } else if (!loading) {
+            item { EmptyStorageState(language) }
         }
         if (data.largestFiles.isNotEmpty()) {
             item { Text("Largest files", style = MaterialTheme.typography.titleLarge) }
@@ -1707,6 +1735,16 @@ private fun StorageScreen(
 }
 
 private data class StorageCategory(val label: String, val value: Long, val count: Int, val color: Color, val icon: ImageVector)
+
+@Composable
+private fun AnimatedProgressBar(progress: Float, color: Color, modifier: Modifier = Modifier, trackColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+    val animatedProgress by animateFloatAsState(
+        targetValue = progress.coerceIn(0f, 1f),
+        animationSpec = ProgressIndicatorDefaults.ProgressAnimationSpec,
+        label = "storageProgress"
+    )
+    LinearProgressIndicator(progress = { animatedProgress }, modifier = modifier.clip(CircleShape), color = color, trackColor = trackColor)
+}
 
 @Composable
 private fun StorageSummaryCard(categories: List<StorageCategory>, data: StorageBreakdown) {
@@ -1727,9 +1765,7 @@ private fun StorageSummaryCard(categories: List<StorageCategory>, data: StorageB
             }
             if (data.capacity > 0L) {
                 Spacer(Modifier.height(18.dp))
-                Box(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
-                    Box(Modifier.fillMaxWidth(usedFraction).fillMaxHeight().clip(CircleShape).background(MaterialTheme.colorScheme.primary))
-                }
+                AnimatedProgressBar(usedFraction, MaterialTheme.colorScheme.primary, Modifier.fillMaxWidth().height(10.dp))
                 Spacer(Modifier.height(8.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("Free ${formatBytes(data.free)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
@@ -1749,16 +1785,18 @@ private fun StorageRing(categories: List<StorageCategory>, total: Long, modifier
         val topLeft = Offset((size.width - diameter) / 2f, (size.height - diameter) / 2f)
         val arcSize = Size(diameter, diameter)
         if (total <= 0L) return@Canvas
+        val shown = categories.filter { it.value > 0L }
+        if (shown.isEmpty()) return@Canvas
+        val totalValue = shown.sumOf { it.value }.toFloat()
+        if (totalValue <= 0f) return@Canvas
         val radius = diameter / 2f
-        val capDegrees = if (radius > 0f) stroke / radius * 57.2958f else 0f
-        val minimumGap = capDegrees + 2f
+        val gap = if (shown.size > 1 && radius > 0f) stroke / radius * (180f / Math.PI.toFloat()) * 1.25f else 0f
+        val minSweep = if (shown.size > 1) minOf(gap + 8f, 360f / shown.size) else 360f
+        val extra = (360f - minSweep * shown.size).coerceAtLeast(0f)
         var start = -90f
-        categories.filter { it.value > 0L }.forEach { category ->
-            val sweep = category.value.toFloat() / total.toFloat() * 360f * progress
-            if (sweep > minimumGap) {
-                val gap = (sweep * 0.15f).coerceIn(minimumGap, 12f)
-                drawArc(category.color, start + gap / 2f, (sweep - gap).coerceAtLeast(0f), false, topLeft, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
-            }
+        shown.forEach { category ->
+            val sweep = (minSweep + extra * category.value / totalValue) * progress
+            if (sweep > gap) drawArc(category.color, start + gap / 2f, sweep - gap, false, topLeft, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
             start += sweep
         }
     }
@@ -1796,9 +1834,7 @@ private fun StorageCategoriesCard(categories: List<StorageCategory>, total: Long
                             Text(formatBytes(category.value), style = MaterialTheme.typography.labelLarge)
                         }
                         Spacer(Modifier.height(6.dp))
-                        Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
-                            Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().clip(CircleShape).background(category.color))
-                        }
+                        AnimatedProgressBar(fraction, category.color, Modifier.fillMaxWidth().height(8.dp))
                         Spacer(Modifier.height(4.dp))
                         Text("${category.count} ${language.t("files")} · ${(fraction * 100).toInt()}%", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
