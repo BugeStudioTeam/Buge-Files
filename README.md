@@ -30,6 +30,9 @@
 <img src="assets/readme/screenshots/1.png" alt="Buge Files screenshot 1" width="30%">
 <img src="assets/readme/screenshots/2.png" alt="Buge Files screenshot 2" width="30%">
 <img src="assets/readme/screenshots/3.png" alt="Buge Files screenshot 3" width="30%">
+<img src="assets/readme/screenshots/4.png" alt="Buge Files screenshot 4" width="30%">
+<img src="assets/readme/screenshots/5.png" alt="Buge Files screenshot 5" width="30%">
+<img src="assets/readme/screenshots/6.png" alt="Buge Files screenshot 6" width="30%">
 
 </div>
 
