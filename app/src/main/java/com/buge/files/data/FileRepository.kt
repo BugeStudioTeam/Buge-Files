@@ -249,10 +249,10 @@ class FileRepository(
         val token = ByteArrayOutputStream()
         var entries = 0
         var cancelled = false
-        val exitCode = runShellStreaming(command) { bytes, length ->
+        val exitCode = runShellStreaming(command) stream@{ bytes, length ->
             if (!isActive()) {
                 cancelled = true
-                return@runShellStreaming false
+                return@stream false
             }
             var index = 0
             while (index < length) {
