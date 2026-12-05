@@ -159,8 +159,7 @@ class FileRepository(
                     .forEach { queue += it }
             }
             val visited = mutableSetOf<String>()
-            var scanned = 0
-            while (queue.isNotEmpty() && scanned < 200_000 && results.size < 2000) {
+            while (queue.isNotEmpty()) {
                 val current = queue.removeFirst()
                 val key = runCatching { current.canonicalPath }.getOrDefault(current.absolutePath)
                 if (!visited.add(key)) continue
@@ -168,7 +167,6 @@ class FileRepository(
                 val useShell = javaChildren == null && elevatedEnabled()
                 val children = if (useShell) listSearchChildren(current) else javaChildren.orEmpty().map { SearchChild(it.name, it.isDirectory) }
                 children.forEach { child ->
-                    scanned++
                     if (!showHidden && child.name.startsWith('.')) return@forEach
                     val childFile = File(current, child.name)
                     if (child.name.lowercase(Locale.ROOT).contains(needle)) {
@@ -178,17 +176,15 @@ class FileRepository(
                             toEntry(childFile)
                         }
                     }
-                    if (child.isDirectory && !shouldSkipSearchDir(current, child.name)) queue += childFile
+                    if (child.isDirectory) queue += childFile
                 }
             }
         } else {
             val root = documentTree(rootUri) ?: return@withContext emptyList()
             val queue = ArrayDeque<DocumentFile>(); queue += root
-            var scanned = 0
-            while (queue.isNotEmpty() && scanned < 50_000 && results.size < 1000) {
+            while (queue.isNotEmpty()) {
                 val current = queue.removeFirst()
                 current.listFiles().forEach { child ->
-                    scanned++
                     if (!showHidden && child.name.orEmpty().startsWith('.')) return@forEach
                     if (child.name.orEmpty().lowercase(Locale.ROOT).contains(needle)) results += toEntry(child)
                     if (child.isDirectory) queue += child
@@ -216,11 +212,6 @@ class FileRepository(
             if (name.isBlank() || name == "." || name == "..") return@mapNotNull null
             SearchChild(name, parts[0] == "d")
         }.toList()
-    }
-
-    private fun shouldSkipSearchDir(parent: File, name: String): Boolean {
-        if (parent.path != "/") return false
-        return File(parent, name).path in setOf("/proc", "/sys", "/dev", "/acct", "/config", "/d")
     }
 
     suspend fun calculateStorage(rootUri: Uri, showHidden: Boolean): StorageBreakdown = withContext(Dispatchers.IO) {
