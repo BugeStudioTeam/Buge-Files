@@ -153,6 +153,11 @@ class FileRepository(
         if (isDirect(rootUri)) {
             val root = elevatedDirect(rootUri) ?: return@withContext emptyList()
             val queue = ArrayDeque<File>(); queue += root
+            if (root.path == "/" && !elevatedEnabled()) {
+                listOf("/sdcard", "/storage/emulated/0", "/storage/self/primary").map(::File)
+                    .filter { it.exists() && it.canRead() }
+                    .forEach { queue += it }
+            }
             val visited = mutableSetOf<String>()
             var scanned = 0
             while (queue.isNotEmpty() && scanned < 200_000 && results.size < 2000) {
@@ -196,13 +201,20 @@ class FileRepository(
     private data class SearchChild(val name: String, val isDirectory: Boolean)
 
     private fun listSearchChildren(directory: File): List<SearchChild> {
-        val output = runElevated("ls -1Ap ${shellQuote(directory.path)}") ?: return emptyList()
-        return output.lineSequence().mapNotNull { raw ->
-            if (raw.isBlank()) return@mapNotNull null
-            val isDirectory = raw.endsWith('/')
-            val name = raw.removeSuffix("/")
+        val script = """
+            cd ${shellQuote(directory.path)} && for f in * .[!.]* ..?*; do
+              if [ -e "${'$'}f" ] || [ -L "${'$'}f" ]; then
+                if [ -d "${'$'}f" ]; then printf 'd\037%s\n' "${'$'}f"; else printf 'f\037%s\n' "${'$'}f"; fi
+              fi
+            done
+        """.trimIndent()
+        val output = runElevated(script) ?: return emptyList()
+        return output.lineSequence().mapNotNull { line ->
+            val parts = line.split('\u001f')
+            if (parts.size < 2) return@mapNotNull null
+            val name = parts[1]
             if (name.isBlank() || name == "." || name == "..") return@mapNotNull null
-            SearchChild(name, isDirectory)
+            SearchChild(name, parts[0] == "d")
         }.toList()
     }
 
