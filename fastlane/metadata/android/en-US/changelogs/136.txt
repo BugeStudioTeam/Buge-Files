@@ -1,0 +1,39 @@
+**2.60.86**
+
+**Added**
+- Batch rename functionality (proposed by Viktor_Orban_67)
+- Open with
+- Open As (proposed by @glxguard)
+- External device detection (proposed by @glxguard)
+- Large file ranking on Storage page
+- 7-zip core
+- Archive extraction (proposed by @glxguard)
+- Multi-storage device pie chart preview (proposed by @glxguard)
+- Last visited highlight (proposed by @glxguard)
+- Root directory read-write capability (proposed by @glxguard)
+- Enter retains search (proposed by @glxguard)
+- Swipe multi-select (proposed by @glxguard)
+- Root directory search (proposed by @glxguard)
+- File count display in root directory
+- Package name folder icon display in specific paths (proposed by Viktor_Orban_67)
+
+**Fixes**
+- Swipe multi-select not scrolling down (proposed by @glxguard)
+- Create button layer
+- Multi-select list state obscuring icons (proposed by Viktor_Orban_67)
+- Storage page pie chart disorder (proposed by Viktor_Orban_67)
+- Storage reading
+- Archive extraction read failure
+- Unable to modify archive contents
+- Overly sensitive taps (proposed by Viktor_Orban_67)
+- Animations
+- Layout-induced interface disorder (proposed by Viktor_Orban_67)
+- Swipe becoming staircase-shaped (proposed by Viktor_Orban_67)
+- Small-percentage files not displaying in Storage chart
+
+**Optimizations**
+- Rewrote Storage page
+
+**Contributors of this version:**
+- Viktor_Orban_67
+- @glxguard
