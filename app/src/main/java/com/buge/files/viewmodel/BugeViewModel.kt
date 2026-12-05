@@ -584,7 +584,8 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
                                     _searchResults.value = liveResults.toList()
                                 }
                             }
-                        }
+                        },
+                        isActive = { generation == searchGeneration }
                     )
                 }
             }.getOrElse { error ->
