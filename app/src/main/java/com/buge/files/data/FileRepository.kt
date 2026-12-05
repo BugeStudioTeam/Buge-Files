@@ -146,7 +146,7 @@ class FileRepository(
         items.sortedWith(entryComparator(sort, ascending))
     }
 
-    suspend fun search(rootUri: Uri, query: String, showHidden: Boolean): List<FileEntry> = withContext(Dispatchers.IO) {
+    suspend fun search(rootUri: Uri, query: String, showHidden: Boolean, onPath: (String) -> Unit = {}, onResult: (FileEntry) -> Unit = {}): List<FileEntry> = withContext(Dispatchers.IO) {
         if (query.isBlank()) return@withContext emptyList()
         val needle = query.trim().lowercase(Locale.ROOT)
         val results = mutableListOf<FileEntry>()
@@ -163,6 +163,7 @@ class FileRepository(
                 val current = queue.removeFirst()
                 val key = runCatching { current.canonicalPath }.getOrDefault(current.absolutePath)
                 if (!visited.add(key)) continue
+                onPath(if (current.path == "/") "/" else "${current.path}/")
                 val javaChildren = if (!needsElevation(current) && current.canRead()) current.listFiles() else null
                 val useShell = javaChildren == null && elevatedEnabled()
                 val children = if (useShell) listSearchChildren(current) else javaChildren.orEmpty().map { SearchChild(it.name, it.isDirectory) }
@@ -170,11 +171,13 @@ class FileRepository(
                     if (!showHidden && child.name.startsWith('.')) return@forEach
                     val childFile = File(current, child.name)
                     if (child.name.lowercase(Locale.ROOT).contains(needle)) {
-                        results += if (useShell) {
+                        val entry = if (useShell) {
                             FileEntry(Uri.fromFile(childFile), child.name, if (child.isDirectory) null else mimeForName(child.name), child.isDirectory, 0L, 0L, if (child.isDirectory) -1 else 0)
                         } else {
                             toEntry(childFile)
                         }
+                        results += entry
+                        onResult(entry)
                     }
                     if (child.isDirectory) queue += childFile
                 }
@@ -184,14 +187,19 @@ class FileRepository(
             val queue = ArrayDeque<DocumentFile>(); queue += root
             while (queue.isNotEmpty()) {
                 val current = queue.removeFirst()
+                onPath(current.uri.toString())
                 current.listFiles().forEach { child ->
                     if (!showHidden && child.name.orEmpty().startsWith('.')) return@forEach
-                    if (child.name.orEmpty().lowercase(Locale.ROOT).contains(needle)) results += toEntry(child)
+                    if (child.name.orEmpty().lowercase(Locale.ROOT).contains(needle)) {
+                        val entry = toEntry(child)
+                        results += entry
+                        onResult(entry)
+                    }
                     if (child.isDirectory) queue += child
                 }
             }
         }
-        results.sortedWith(entryComparator(SortOption.NAME, true))
+        results
     }
 
     private data class SearchChild(val name: String, val isDirectory: Boolean)
