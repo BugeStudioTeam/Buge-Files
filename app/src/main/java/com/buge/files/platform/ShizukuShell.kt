@@ -54,7 +54,7 @@ object ShizukuShell {
         }.getOrNull()
     }
 
-    fun execStream(command: String, onOutput: (ByteArray, Int) -> Unit): ShellResult? {
+    fun execStream(command: String, onOutput: (ByteArray, Int) -> Boolean): ShellResult? {
         val binder = Shizuku.getBinder() ?: return null
         return runCatching {
             val service = IShizukuService.Stub.asInterface(ShizukuBinderWrapper(binder))
@@ -64,7 +64,7 @@ object ShizukuShell {
                 while (true) {
                     val count = input.read(buffer)
                     if (count < 0) break
-                    if (count > 0) onOutput(buffer, count)
+                    if (count > 0 && !onOutput(buffer, count)) break
                 }
             }
             ShellResult(remote.waitFor(), "")
