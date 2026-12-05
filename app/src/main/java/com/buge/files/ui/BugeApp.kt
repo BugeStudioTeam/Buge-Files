@@ -278,6 +278,7 @@ fun BugeApp(
     val rootAvailable by viewModel.rootAvailable.collectAsStateWithLifecycle()
     val entries by viewModel.entries.collectAsStateWithLifecycle()
     val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
+    val searchPath by viewModel.searchPath.collectAsStateWithLifecycle()
     val storage by viewModel.storage.collectAsStateWithLifecycle()
     val tasks by viewModel.tasks.collectAsStateWithLifecycle()
     val language = settings.language.resolved()
@@ -462,6 +463,7 @@ fun BugeApp(
                                 path = viewModel.navigationPath,
                                 entries = if (viewModel.searchQuery.isBlank()) entries else searchResults,
                                 searchActive = viewModel.isSearching && viewModel.searchQuery.isNotBlank(),
+                                searchPath = searchPath,
                                 isLoading = viewModel.isLoading,
                                 viewMode = settings.viewMode,
                                 compact = settings.compactMode,
@@ -961,7 +963,7 @@ private suspend fun AwaitPointerEventScope.awaitLongPressIgnoringConsumption(poi
 @Composable
 private fun BrowseScreen(
     viewModel: BugeViewModel, modifier: Modifier, language: AppLanguage, root: RootLocation?, directStorageAvailable: Boolean, path: List<RootLocation>, entries: List<FileEntry>,
-    searchActive: Boolean, isLoading: Boolean, viewMode: ViewMode, compact: Boolean, showThumbnails: Boolean, activeTask: FileTask?, taskCount: Int, isBookmarked: Boolean, collapseOnSearch: Boolean,
+    searchActive: Boolean, searchPath: String?, isLoading: Boolean, viewMode: ViewMode, compact: Boolean, showThumbnails: Boolean, activeTask: FileTask?, taskCount: Int, isBookmarked: Boolean, collapseOnSearch: Boolean,
     selection: Set<Uri>, onSelectionChange: (Set<Uri>) -> Unit,
     onRequestFolder: () -> Unit, onRequestDirectStorage: () -> Unit, selectionActive: Boolean, onOpenDirectory: (FileEntry) -> Unit, onOpenFile: (FileEntry) -> Unit,
     onToggleSelection: (FileEntry) -> Unit, isSelected: (FileEntry) -> Boolean, onInfo: (FileEntry) -> Unit,
@@ -1238,7 +1240,7 @@ private fun BrowseScreen(
                 content = {
                     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
                         if (isLoading) {
-                            item { SearchLoadingState(language) }
+                            item { SearchLoadingState(language, searchPath) }
                         } else if (entries.isEmpty()) {
                             item { Text(language.t("no_results"), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center) }
                         }
@@ -1312,7 +1314,7 @@ private fun BrowseScreen(
                 }
             }
             if (isLoading && !isRefreshing && !searchActive) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp))
-            if (searchActive && isLoading) SearchLoadingState(language)
+            if (searchActive && isLoading) SearchLoadingState(language, searchPath)
             if (entries.isEmpty() && !isLoading) EmptyFolder(language, searchActive)
             if (viewMode == ViewMode.LIST) {
                 PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = onPullRefresh, modifier = Modifier.weight(1f)) {
@@ -1366,11 +1368,24 @@ private data class OpenWithApp(val packageName: String, val label: String, val i
 private data class OpenAsCategory(val label: String, val mime: String, val icon: ImageVector, val description: String)
 
 @Composable
-private fun SearchLoadingState(language: AppLanguage) {
+private fun SearchLoadingState(language: AppLanguage, path: String? = null) {
     Column(Modifier.fillMaxWidth().padding(vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         androidx.compose.material3.CircularProgressIndicator(Modifier.size(36.dp), strokeWidth = 3.dp)
         Spacer(Modifier.height(12.dp))
-        Text(language.t("loading"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(language.t("searching"), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.titleMedium)
+        if (!path.isNullOrBlank()) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                path,
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = FontFamily.Monospace,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)
+            )
+        }
     }
 }
 
