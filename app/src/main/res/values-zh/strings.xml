@@ -98,6 +98,7 @@
     <string name="favorite">收藏</string>
     <string name="unfavorite">取消收藏</string>
     <string name="loading">正在加载…</string>
+    <string name="searching">正在搜索</string>
     <string name="access_note">Buge Files 仅访问您明确选择的位置。</string>
     <string name="direct_storage">直接存储</string>
     <string name="enable_storage">启用存储访问</string>
