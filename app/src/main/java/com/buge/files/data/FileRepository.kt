@@ -80,6 +80,42 @@ class FileRepository(
     private fun runElevated(command: String): String? =
         runShell(command)?.takeIf { it.exitCode == 0 }?.output
 
+    private fun runShellStreaming(command: String, onOutput: (ByteArray, Int) -> Boolean): Int? {
+        if (rootAccessEnabled()) {
+            runRootStreaming(command, onOutput)?.let { return it }
+        }
+        if (shizukuEnabled() && ShizukuShell.hasPermission()) {
+            return ShizukuShell.execStream("($command) 2>/dev/null", onOutput)?.exitCode
+        }
+        return null
+    }
+
+    private fun runRootStreaming(command: String, onOutput: (ByteArray, Int) -> Boolean): Int? = runCatching {
+        val parts = rootCommand().trim().split(Regex("\\s+")).filter { it.isNotBlank() }.ifEmpty { listOf("su") }
+        val name = parts.first()
+        val executable = if (name.contains('/')) name else listOf(
+            "/system/bin/su", "/system/xbin/su", "/sbin/su", "/su/bin/su", "/vendor/bin/su"
+        ).firstOrNull { File(it).exists() } ?: name
+        val baseArgs = parts.drop(1)
+        val useMountMaster = baseArgs.none { it == "-mm" || it == "--mount-master" } && supportsMountMaster(executable, baseArgs)
+        val args = baseArgs + (if (useMountMaster) listOf("-mm") else emptyList()) + listOf("-c", command)
+        val process = ProcessBuilder(listOf(executable) + args)
+            .redirectError(ProcessBuilder.Redirect.DISCARD)
+            .start()
+        process.inputStream.use { input ->
+            val buffer = ByteArray(65536)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                if (count > 0 && !onOutput(buffer, count)) {
+                    process.destroy()
+                    break
+                }
+            }
+        }
+        process.waitFor()
+    }.getOrNull()
+
     @Volatile private var rootMountMaster: Boolean? = null
 
     fun resetRootCache() { rootMountMaster = null }
@@ -146,12 +182,15 @@ class FileRepository(
         items.sortedWith(entryComparator(sort, ascending))
     }
 
-    suspend fun search(rootUri: Uri, query: String, showHidden: Boolean, onPath: (String) -> Unit = {}, onResult: (FileEntry) -> Unit = {}): List<FileEntry> = withContext(Dispatchers.IO) {
+    suspend fun search(rootUri: Uri, query: String, showHidden: Boolean, onPath: (String) -> Unit = {}, onResult: (FileEntry) -> Unit = {}, isActive: () -> Boolean = { true }): List<FileEntry> = withContext(Dispatchers.IO) {
         if (query.isBlank()) return@withContext emptyList()
         val needle = query.trim().lowercase(Locale.ROOT)
         val results = mutableListOf<FileEntry>()
         if (isDirect(rootUri)) {
             val root = elevatedDirect(rootUri) ?: return@withContext emptyList()
+            if (elevatedEnabled() && searchViaFind(root, needle, showHidden, results, onPath, onResult, isActive)) {
+                return@withContext results
+            }
             val queue = ArrayDeque<File>(); queue += root
             if (root.path == "/") {
                 listOf("/sdcard", "/storage/emulated/0", "/storage/self/primary").map(::File)
@@ -203,6 +242,59 @@ class FileRepository(
     }
 
     private data class SearchChild(val name: String, val isDirectory: Boolean)
+
+    private fun searchViaFind(root: File, needle: String, showHidden: Boolean, results: MutableList<FileEntry>, onPath: (String) -> Unit, onResult: (FileEntry) -> Unit, isActive: () -> Boolean): Boolean {
+        val command = "find -L ${shellQuote(root.path)} -mindepth 1 -printf '%M\\0%p\\0%s\\0%T@\\0'"
+        val tokens = ArrayList<String>(4)
+        val token = ByteArrayOutputStream()
+        var entries = 0
+        var cancelled = false
+        val exitCode = runShellStreaming(command) { bytes, length ->
+            if (!isActive()) {
+                cancelled = true
+                return@runShellStreaming false
+            }
+            var index = 0
+            while (index < length) {
+                val byte = bytes[index++].toInt()
+                if (byte == 0) {
+                    tokens += token.toString(StandardCharsets.UTF_8.name())
+                    token.reset()
+                    if (tokens.size == 4) {
+                        val mode = tokens[0]
+                        val path = tokens[1]
+                        val size = tokens[2]
+                        val modified = tokens[3]
+                        tokens.clear()
+                        entries++
+                        val file = File(path)
+                        val isDirectory = mode.startsWith("d")
+                        val parent = file.parent ?: root.path
+                        onPath(if (parent == "/") "/" else "$parent/")
+                        val relative = path.removePrefix(root.path).trimStart('/')
+                        val hidden = relative.split('/').any { it.startsWith('.') }
+                        if ((showHidden || !hidden) && file.name.contains(needle, ignoreCase = true)) {
+                            val entry = FileEntry(
+                                Uri.fromFile(file),
+                                file.name,
+                                if (isDirectory) null else mimeForName(file.name),
+                                isDirectory,
+                                if (isDirectory) 0L else size.toLongOrNull() ?: 0L,
+                                (modified.toDoubleOrNull()?.times(1000.0))?.toLong() ?: 0L,
+                                if (isDirectory) -1 else 0
+                            )
+                            results += entry
+                            onResult(entry)
+                        }
+                    }
+                } else {
+                    token.write(byte)
+                }
+            }
+            true
+        }
+        return cancelled || (exitCode != null && (entries > 0 || exitCode == 0))
+    }
 
     private fun listSearchChildren(directory: File): List<SearchChild> {
         val script = """
