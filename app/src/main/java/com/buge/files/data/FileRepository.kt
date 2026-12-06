@@ -4,10 +4,12 @@
 package com.buge.files
 
 import android.content.ContentResolver
+import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
 import android.os.Environment
 import android.os.StatFs
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import androidx.documentfile.provider.DocumentFile
@@ -624,6 +626,7 @@ class FileRepository(
             } else {
                 FileInputStream(source).use { input -> FileOutputStream(target).use { output -> copyStream(input, output, tracker, progress) } }
             }
+            applyLastModified(target, source.lastModified())
             target
         } catch (_: Exception) { target.deleteRecursively(); null }
     }
@@ -640,6 +643,7 @@ class FileRepository(
                     FileOutputStream(target).use { output -> BufferedInputStream(input).use { bufferedInput -> BufferedOutputStream(output).use { bufferedOutput -> copyStream(bufferedInput, bufferedOutput, tracker, progress) } } }
                 }
             }
+            applyLastModified(target, source.lastModified())
             target
         } catch (_: Exception) { target.deleteRecursively(); null }
     }
@@ -650,10 +654,12 @@ class FileRepository(
             if (source.isDirectory) {
                 val target = destination.createDirectory(name) ?: return null
                 source.listFiles().orEmpty().forEach { child -> if (copyDirectToDocument(child, target, tracker, progress) == null) return null }
+                applyLastModified(target.uri, source.lastModified())
                 target
             } else {
                 val target = destination.createFile(mimeForName(source.name), name) ?: return null
                 FileInputStream(source).use { input -> resolver.openOutputStream(target.uri, "w").use { output -> if (output == null) return null; copyStream(input, output, tracker, progress) } }
+                applyLastModified(target.uri, source.lastModified())
                 target
             }
         } catch (_: Exception) { null }
@@ -665,13 +671,30 @@ class FileRepository(
             if (source.isDirectory) {
                 val target = destination.createDirectory(name) ?: return null
                 source.listFiles().forEach { child -> if (copyDocumentToDocument(child, target, tracker, progress) == null) return null }
+                applyLastModified(target.uri, source.lastModified())
                 target
             } else {
                 val target = destination.createFile(source.type ?: mimeForName(source.name.orEmpty()), name) ?: return null
                 resolver.openInputStream(source.uri).use { input -> resolver.openOutputStream(target.uri, "w").use { output -> if (input == null || output == null) return null; BufferedInputStream(input).use { bufferedInput -> BufferedOutputStream(output).use { bufferedOutput -> copyStream(bufferedInput, bufferedOutput, tracker, progress) } } } }
+                applyLastModified(target.uri, source.lastModified())
                 target
             }
         } catch (_: Exception) { null }
+    }
+
+    private fun applyLastModified(target: File, modified: Long) {
+        if (modified > 0L) target.setLastModified(modified)
+    }
+
+    private fun applyLastModified(target: Uri, modified: Long) {
+        if (modified <= 0L) return
+        if (isDirect(target)) {
+            target.path?.let(::File)?.setLastModified(modified)
+        } else {
+            runCatching {
+                resolver.update(target, ContentValues().apply { put(DocumentsContract.Document.COLUMN_LAST_MODIFIED, modified) }, null, null)
+            }
+        }
     }
 
     private fun copyDirectViaShell(source: File, destination: File, move: Boolean): Boolean {
