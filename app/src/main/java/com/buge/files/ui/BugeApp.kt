@@ -484,14 +484,8 @@ fun BugeApp(
                                     }
                                 }
                                 if (dualPaneActive) {
-                                    val split = 0.35f
-                                    val gap = 0.65f
-                                    Row(
-                                        Modifier.fillMaxSize().padding(padding),
-                                        horizontalArrangement = Arrangement.Center,
-                                        verticalAlignment = Alignment.Top
-                                    ) {
-                                        Box(Modifier.weight(gap / 2f).fillMaxHeight())
+                                    val split = 0.5f
+                                    Row(Modifier.fillMaxSize().padding(padding)) {
                                         Box(Modifier.weight(split).fillMaxHeight()) {
                                             BrowseScreen(
                                                 viewModel = viewModel,
@@ -579,7 +573,6 @@ fun BugeApp(
                                                 onPaneActivate = { viewModel.setActivePane(true) }
                                             )
                                         }
-                                        Box(Modifier.weight(gap / 2f).fillMaxHeight())
                                     }
                                 } else {
                                     BrowseScreen(
@@ -1000,8 +993,8 @@ private fun BugeNavigationBar(destination: AppDestination, language: AppLanguage
             NavigationBarItem(
                 selected = destination == item.first,
                 onClick = { onSelect(item.first) },
-                icon = { Icon(item.second, null) },
-                label = { Text(item.third, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, modifier = Modifier.basicMarquee()) }
+                icon = { Icon(item.second, null, modifier = Modifier.size(20.dp)) },
+                label = { Text(item.third, style = MaterialTheme.typography.labelLarge.copy(fontSize = 10.sp, lineHeight = 12.sp), maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, modifier = Modifier.basicMarquee()) }
             )
         }
     }
@@ -1010,13 +1003,13 @@ private fun BugeNavigationBar(destination: AppDestination, language: AppLanguage
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BugeNavigationRail(destination: AppDestination, language: AppLanguage, showRecents: Boolean, onSelect: (AppDestination) -> Unit) {
-    NavigationRail(modifier = Modifier.fillMaxHeight().width(80.dp)) {
+    NavigationRail(modifier = Modifier.fillMaxHeight().width(68.dp)) {
         navigationItems(language, showRecents).forEach { item ->
             NavigationRailItem(
                 selected = destination == item.first,
                 onClick = { onSelect(item.first) },
-                icon = { Icon(item.second, null) },
-                label = { Text(item.third, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, modifier = Modifier.basicMarquee()) }
+                icon = { Icon(item.second, null, modifier = Modifier.size(20.dp)) },
+                label = { Text(item.third, style = MaterialTheme.typography.labelLarge.copy(fontSize = 10.sp, lineHeight = 12.sp), maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, modifier = Modifier.basicMarquee()) }
             )
         }
     }
@@ -1389,7 +1382,7 @@ private fun BrowseScreen(
                         viewModel.setSearchActive(text.isNotBlank())
                     }
                 },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp).height(44.dp),
                 content = {
                     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
                         if (isLoading) {
@@ -1398,19 +1391,19 @@ private fun BrowseScreen(
                             item { Text(language.t("no_results"), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center) }
                         }
                         items(entries, key = { it.uri.toString() }) { entry ->
-                            val resultShape = RoundedCornerShape(14.dp)
-                            Surface(shape = resultShape, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(resultShape).clickable {
+                            val resultShape = RoundedCornerShape(10.dp)
+                            Surface(shape = resultShape, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(resultShape).clickable {
                                 browseSearchText.setTextAndPlaceCursorAtEnd("")
                                 viewModel.setSearchActive(false)
                                 scope.launch { browseSearchState.animateToCollapsed() }
                                 if (entry.isDirectory) onOpenDirectory(entry) else onOpenFile(entry)
                             }) {
-                                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    FileGlyph(iconFor(entry), entry.isDirectory, 24.dp, entry = entry)
-                                    Spacer(Modifier.width(12.dp))
+                                Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    FileGlyph(iconFor(entry), entry.isDirectory, 20.dp, entry = entry)
+                                    Spacer(Modifier.width(8.dp))
                                     Column(Modifier.weight(1f)) {
-                                        Text(entry.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text(fileSecondaryText(entry, language), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(entry.name, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp, lineHeight = 15.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(fileSecondaryText(entry, language), style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp, lineHeight = 12.sp), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
                             }
@@ -1471,7 +1464,7 @@ private fun BrowseScreen(
             if (entries.isEmpty() && !isLoading) EmptyFolder(language, searchActive)
             if (viewMode == ViewMode.LIST) {
                 PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = onPullRefresh, modifier = Modifier.weight(1f)) {
-                    LazyColumn(state = listState, modifier = Modifier.fillMaxSize().then(listDragSelectModifier), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyColumn(state = listState, modifier = Modifier.fillMaxSize().then(listDragSelectModifier), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         items(entries, key = { it.uri.toString() }) { entry ->
                             FileListItem(entry, language, compact, isSelected(entry), selectionActive, openDirectoryAndSavePosition, onOpenFile, onToggleSelection, onInfo, showThumbnails = showThumbnails, thumbnailSource = viewModel::thumbnailSource, onNeedThumbnail = viewModel::loadThumbnail, thumbnailVersion = viewModel.thumbnailVersion, highlighted = highlightUri == entry.uri)
                         }
@@ -1479,7 +1472,7 @@ private fun BrowseScreen(
                 }
             } else {
                 PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = onPullRefresh, modifier = Modifier.weight(1f)) {
-                    LazyVerticalGrid(state = gridState, columns = GridCells.Adaptive(145.dp), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize().then(gridDragSelectModifier)) {
+                    LazyVerticalGrid(state = gridState, columns = GridCells.Adaptive(110.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxSize().then(gridDragSelectModifier)) {
                         items(entries, key = { it.uri.toString() }) { entry ->
                             FileGridItem(entry, language, isSelected(entry), selectionActive, openDirectoryAndSavePosition, onOpenFile, onToggleSelection, onInfo, showThumbnails = showThumbnails, thumbnailSource = viewModel::thumbnailSource, onNeedThumbnail = viewModel::loadThumbnail, thumbnailVersion = viewModel.thumbnailVersion, highlighted = highlightUri == entry.uri)
                         }
@@ -1582,23 +1575,23 @@ private fun FileListItem(entry: FileEntry, language: AppLanguage, compact: Boole
     val itemShape = (RoundedCornerShape(baseCorner).lerp(CircleShape, selectionMorph.value) as RoundedCornerShape)
     if (showThumbnails) LaunchedEffect(entry.uri, thumbnailVersion) { onNeedThumbnail(entry) }
     Surface(shape = itemShape, color = container, modifier = Modifier.fillMaxWidth().animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)).clip(itemShape).combinedClickable(onClick = { if (selectionActive || selected) onToggleSelection(entry) else if (entry.isDirectory) onOpenDirectory(entry) else onOpenFile(entry) }, onLongClick = {})) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp, vertical = if (compact) 7.dp else 11.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 10.dp, vertical = if (compact) 3.dp else 5.dp)) {
             Box {
-                FileGlyph(icon, entry.isDirectory, entry = entry, showThumbnails = showThumbnails, thumbnailFile = thumbnailSource(entry), versionKey = thumbnailVersion)
+                FileGlyph(icon, entry.isDirectory, entry = entry, showThumbnails = showThumbnails, thumbnailFile = thumbnailSource(entry), versionKey = thumbnailVersion, size = if (compact) 20.dp else 24.dp)
                 if (selected) {
-                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary, modifier = Modifier.align(Alignment.BottomEnd).size(18.dp)) {
+                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary, modifier = Modifier.align(Alignment.BottomEnd).size(12.dp)) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Filled.Check, null, modifier = Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onPrimary)
+                            Icon(Icons.Filled.Check, null, modifier = Modifier.size(8.dp), tint = MaterialTheme.colorScheme.onPrimary)
                         }
                     }
                 }
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
-                Text(entry.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(fileSecondaryText(entry, language), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(entry.name, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp, lineHeight = 15.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(fileSecondaryText(entry, language), style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp, lineHeight = 12.sp), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            IconButton(onClick = { onInfo(entry) }) { Icon(Icons.Outlined.Info, language.t("details")) }
+            IconButton(onClick = { onInfo(entry) }, modifier = Modifier.size(28.dp)) { Icon(Icons.Outlined.Info, language.t("details"), modifier = Modifier.size(16.dp)) }
         }
     }
 }
@@ -1615,13 +1608,13 @@ private fun FileGridItem(entry: FileEntry, language: AppLanguage, selected: Bool
         highlighted -> MaterialTheme.colorScheme.tertiaryContainer
         else -> MaterialTheme.colorScheme.surfaceContainerLow
     }), modifier = Modifier.fillMaxWidth().animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)).clip(itemShape).combinedClickable(onClick = { if (selectionActive || selected) onToggleSelection(entry) else if (entry.isDirectory) onOpenDirectory(entry) else onOpenFile(entry) }, onLongClick = {})) {
-        Column(Modifier.padding(14.dp)) {
+        Column(Modifier.padding(8.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                FileGlyph(iconFor(entry), entry.isDirectory, size = 36.dp, entry = entry, showThumbnails = showThumbnails, thumbnailFile = thumbnailSource(entry), versionKey = thumbnailVersion)
-                IconButton(onClick = { onInfo(entry) }, modifier = Modifier.size(30.dp)) { Icon(Icons.Outlined.MoreVert, language.t("details")) }
+                FileGlyph(iconFor(entry), entry.isDirectory, size = 24.dp, entry = entry, showThumbnails = showThumbnails, thumbnailFile = thumbnailSource(entry), versionKey = thumbnailVersion)
+                IconButton(onClick = { onInfo(entry) }, modifier = Modifier.size(24.dp)) { Icon(Icons.Outlined.MoreVert, language.t("details"), modifier = Modifier.size(16.dp)) }
             }
-            Spacer(Modifier.height(22.dp)); Text(entry.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(4.dp)); Text(fileSecondaryText(entry, language), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Spacer(Modifier.height(6.dp)); Text(entry.name, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp, lineHeight = 15.sp), maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(2.dp)); Text(fileSecondaryText(entry, language), style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp, lineHeight = 12.sp), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
     }
 }
