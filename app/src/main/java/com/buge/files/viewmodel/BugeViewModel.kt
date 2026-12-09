@@ -605,11 +605,6 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearSecondarySelection() { secondarySelection = emptySet() }
 
-    fun setSecondaryActive(value: Boolean) {
-        if (value == secondaryActive) return
-        secondaryActive = value
-    }
-
     fun toggleActivePane() {
         secondaryActive = !secondaryActive
     }
