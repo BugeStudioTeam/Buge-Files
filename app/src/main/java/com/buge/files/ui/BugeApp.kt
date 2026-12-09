@@ -36,6 +36,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -194,6 +195,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
@@ -520,7 +522,7 @@ fun BugeApp(
                                                 Modifier.fillMaxSize().pointerInput(handleWidth, split) {
                                                     detectDragGestures(
                                                         onDragEnd = {
-                                                            splitDrag?.let { onSettingsChange(settings.copy(dualPaneSplit = it.coerceIn(0.25f, 0.75f))) }
+                                                            splitDrag?.let { viewModel.updateSettings(settings.copy(dualPaneSplit = it.coerceIn(0.25f, 0.75f))) }
                                                             splitDrag = null
                                                         },
                                                         onDragCancel = { splitDrag = null }
