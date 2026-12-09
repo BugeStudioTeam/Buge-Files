@@ -228,4 +228,9 @@
     <string name="cut">잘라내기</string>
     <string name="reverse_sort">역순</string>
     <string name="reverse_sort_summary">Z에서 A로 또는 큰 것부터 정렬</string>
+    <string name="dual_pane">2개 창 모드</string>
+    <string name="dual_pane_summary">두 번째 폴더 창을 나란히 표시합니다</string>
+    <string name="dual_pane_pick_folder">폴더 선택</string>
+    <string name="dual_pane_pick_folder_sub">두 번째 창에 사용할 폴더를 선택하세요.</string>
+    <string name="dual_pane_select">폴더 고르기</string>
 </resources>

@@ -228,4 +228,9 @@
     <string name="cut">Вырезать</string>
     <string name="reverse_sort">Обратный порядок</string>
     <string name="reverse_sort_summary">Сортировать от Я до А или от большего к меньшему</string>
+    <string name="dual_pane">Режим двух панелей</string>
+    <string name="dual_pane_summary">Показывать вторую панель папок рядом</string>
+    <string name="dual_pane_pick_folder">Выбрать папку</string>
+    <string name="dual_pane_pick_folder_sub">Выберите папку для второй панели.</string>
+    <string name="dual_pane_select">Выбрать папку</string>
 </resources>

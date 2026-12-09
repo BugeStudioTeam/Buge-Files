@@ -228,4 +228,9 @@
     <string name="cut">Couper</string>
     <string name="reverse_sort">Ordre inversé</string>
     <string name="reverse_sort_summary">Trier de Z à A ou du plus grand au plus petit</string>
+    <string name="dual_pane">Mode deux volets</string>
+    <string name="dual_pane_summary">Afficher un second volet de dossiers côte à côte</string>
+    <string name="dual_pane_pick_folder">Choisir un dossier</string>
+    <string name="dual_pane_pick_folder_sub">Choisissez un dossier pour le second volet.</string>
+    <string name="dual_pane_select">Choisir le dossier</string>
 </resources>

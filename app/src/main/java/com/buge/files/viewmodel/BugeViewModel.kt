@@ -94,9 +94,26 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _currentRoot = MutableStateFlow<RootLocation?>(null)
     val currentRoot: StateFlow<RootLocation?> = _currentRoot.asStateFlow()
-
     private val _entries = MutableStateFlow<List<FileEntry>>(emptyList())
     val entries: StateFlow<List<FileEntry>> = _entries.asStateFlow()
+
+    private val _secondaryRoot = MutableStateFlow<RootLocation?>(null)
+    val secondaryRoot: StateFlow<RootLocation?> = _secondaryRoot.asStateFlow()
+
+    private val _secondaryEntries = MutableStateFlow<List<FileEntry>>(emptyList())
+    val secondaryEntries: StateFlow<List<FileEntry>> = _secondaryEntries.asStateFlow()
+
+    var secondaryPath by mutableStateOf<List<RootLocation>>(emptyList())
+        private set
+    var secondarySelection by mutableStateOf<Set<Uri>>(emptySet())
+        private set
+    var secondaryActive by mutableStateOf(false)
+        private set
+    var secondaryLoading by mutableStateOf(false)
+        private set
+    private var secondaryLoadingJob: Job? = null
+    private var secondaryLoadedPathKey: String? = null
+
 
     private val _searchResults = MutableStateFlow<List<FileEntry>>(emptyList())
     val searchResults: StateFlow<List<FileEntry>> = _searchResults.asStateFlow()
@@ -543,6 +560,116 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         selection = emptySet()
         refresh(reportFailure = true)
         return true
+    }
+
+    fun setActivePane(secondary: Boolean) {
+        if (secondaryActive == secondary) return
+        secondaryActive = secondary
+    }
+
+    fun selectSecondaryRoot(location: RootLocation, reportFailure: Boolean = false) {
+        _secondaryRoot.value = location
+        secondaryPath = listOf(location)
+        secondarySelection = emptySet()
+        refreshSecondary(reportFailure = reportFailure)
+    }
+
+    fun openSecondaryDirectory(entry: FileEntry) {
+        if (!entry.isDirectory) return
+        if (secondaryPath.isEmpty()) {
+            _secondaryRoot.value?.let { secondaryPath = listOf(it) }
+        }
+        secondaryPath = secondaryPath + RootLocation(entry.uri, entry.name)
+        secondarySelection = emptySet()
+        refreshSecondary(reportFailure = true)
+    }
+
+    fun navigateSecondaryTo(index: Int) {
+        if (secondaryPath.isEmpty()) return
+        secondaryPath = secondaryPath.take(index + 1)
+        secondarySelection = emptySet()
+        refreshSecondary(reportFailure = true)
+    }
+
+    fun navigateSecondaryUp(): Boolean {
+        if (secondaryPath.size <= 1) return false
+        secondaryPath = secondaryPath.dropLast(1)
+        secondarySelection = emptySet()
+        refreshSecondary(reportFailure = true)
+        return true
+    }
+
+    fun toggleSecondarySelection(entry: FileEntry) {
+        secondarySelection = if (entry.uri in secondarySelection) secondarySelection - entry.uri else secondarySelection + entry.uri
+    }
+
+    fun mirrorSecondaryToPrimary() {
+        val root = _currentRoot.value ?: return
+        _secondaryRoot.value = root
+        secondaryPath = navigationPath
+        secondarySelection = emptySet()
+        refreshSecondary()
+    }
+
+    fun copySelectedToSecondary(mode: ClipboardMode) {
+        val target = secondaryPath.lastOrNull() ?: return
+        val items = selectedEntries()
+        if (items.isEmpty()) return
+        runDirectTransfer(items, mode, target.uri)
+    }
+
+    fun copySecondaryToPrimary(mode: ClipboardMode) {
+        val target = navigationPath.lastOrNull() ?: return
+        val items = _secondaryEntries.value.filter { it.uri in secondarySelection }
+        if (items.isEmpty()) return
+        runDirectTransfer(items, mode, target.uri)
+    }
+
+    private fun runDirectTransfer(items: List<FileEntry>, mode: ClipboardMode, destination: Uri) {
+        if (taskRunning) {
+            showMessage(_settings.value.language.resolved().t("task_running"))
+            return
+        }
+        val task = FileTask(id = nextTaskId++, type = if (mode == ClipboardMode.MOVE) TaskType.MOVE else TaskType.COPY, entries = items)
+        runPasteTask(task, destination)
+    }
+
+    fun clearSecondarySelection() { secondarySelection = emptySet() }
+
+    fun updateSecondarySelection(uris: Set<Uri>) { secondarySelection = uris }
+
+    fun toggleActivePane() {
+        secondaryActive = !secondaryActive
+    }
+
+    fun refreshSecondary(reportFailure: Boolean = false) {
+        val location = secondaryPath.lastOrNull() ?: run { _secondaryEntries.value = emptyList(); return }
+        val pathKey = browsePathKey(secondaryPath)
+        if (pathKey != secondaryLoadedPathKey) {
+            secondaryLoadedPathKey = pathKey
+            _secondaryEntries.value = emptyList()
+        }
+        secondaryLoadingJob?.cancel()
+        secondaryLoadingJob = viewModelScope.launch {
+            secondaryLoading = true
+            val remote = SmbUri.isSmb(location.uri)
+            _secondaryEntries.value = runCatching {
+                if (remote) {
+                    smbRepository.list(location.uri, sortOption, ascending, _settings.value.showHidden)
+                } else {
+                    fileRepository.list(location.uri, sortOption, ascending, _settings.value.showHidden)
+                }
+            }.getOrElse { error ->
+                if (reportFailure) showMessage(if (remote) connectionMessage(error) else readFailureMessage(error))
+                emptyList()
+            }
+            secondaryLoading = false
+        }
+    }
+
+    fun refreshBoth(reportFailure: Boolean = false) {
+        refresh(reportFailure)
+        refreshSecondary(reportFailure)
     }
 
     fun updateSearch(query: String) {
@@ -1282,6 +1409,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
             }
             isLoading = false
         }
+        if (_settings.value.dualPane && secondaryPath.isNotEmpty()) refreshSecondary()
     }
 
     fun refreshStorage() {

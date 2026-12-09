@@ -143,7 +143,9 @@ data class AppSettings(
     val sortOption: SortOption = SortOption.NAME,
     val sortAscending: Boolean = true,
     val highlightLastVisited: Boolean = false,
-    val keepSearchOnEnter: Boolean = false
+    val keepSearchOnEnter: Boolean = false,
+    val dualPane: Boolean = false,
+    val dualPaneSplit: Float = 0.5f
 )
 
 @Immutable

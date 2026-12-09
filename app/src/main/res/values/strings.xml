@@ -238,4 +238,9 @@
     <string name="open_as">Open as</string>
     <string name="no_results">No results</string>
     <string name="no_results_sub">Try a different search term.</string>
+    <string name="dual_pane">Two-pane mode</string>
+    <string name="dual_pane_summary">Show a second folder pane side by side</string>
+    <string name="dual_pane_pick_folder">Pick a folder</string>
+    <string name="dual_pane_pick_folder_sub">Choose a folder for the second pane.</string>
+    <string name="dual_pane_select">Choose folder</string>
 </resources>

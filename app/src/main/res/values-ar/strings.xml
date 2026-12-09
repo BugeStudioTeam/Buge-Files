@@ -228,4 +228,9 @@
     <string name="cut">قص</string>
     <string name="reverse_sort">ترتيب عكسي</string>
     <string name="reverse_sort_summary">الفرز من ي إلى أ أو من الأكبر إلى الأصغر</string>
+    <string name="dual_pane">وضع الجزأين</string>
+    <string name="dual_pane_summary">عرض جزء مجلد ثانٍ جنبًا إلى جنب</string>
+    <string name="dual_pane_pick_folder">اختر مجلدًا</string>
+    <string name="dual_pane_pick_folder_sub">اختر مجلدًا للجزء الثاني.</string>
+    <string name="dual_pane_select">اختيار مجلد</string>
 </resources>

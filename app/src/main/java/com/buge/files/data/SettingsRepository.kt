@@ -44,6 +44,8 @@ class SettingsRepository(private val context: Context) {
         val sortAscending = booleanPreferencesKey("sort_ascending")
         val highlightLastVisited = booleanPreferencesKey("highlight_last_visited")
         val keepSearchOnEnter = booleanPreferencesKey("keep_search_on_enter")
+        val dualPane = booleanPreferencesKey("dual_pane")
+        val dualPaneSplit = stringPreferencesKey("dual_pane_split")
         val roots = stringSetPreferencesKey("roots")
         val bookmarks = stringSetPreferencesKey("bookmarks")
         val fileFavorites = stringSetPreferencesKey("file_favorites")
@@ -76,7 +78,9 @@ class SettingsRepository(private val context: Context) {
             sortOption = enumValue(prefs[Keys.sortOption], SortOption.NAME),
             sortAscending = prefs[Keys.sortAscending] ?: true,
             highlightLastVisited = prefs[Keys.highlightLastVisited] ?: false,
-            keepSearchOnEnter = prefs[Keys.keepSearchOnEnter] ?: false
+            keepSearchOnEnter = prefs[Keys.keepSearchOnEnter] ?: false,
+            dualPane = prefs[Keys.dualPane] ?: false,
+            dualPaneSplit = prefs[Keys.dualPaneSplit]?.toFloatOrNull()?.coerceIn(0.25f, 0.75f) ?: 0.5f
         )
     }
 
@@ -119,6 +123,8 @@ class SettingsRepository(private val context: Context) {
         prefs[Keys.sortAscending] = settings.sortAscending
         prefs[Keys.highlightLastVisited] = settings.highlightLastVisited
         prefs[Keys.keepSearchOnEnter] = settings.keepSearchOnEnter
+        prefs[Keys.dualPane] = settings.dualPane
+        prefs[Keys.dualPaneSplit] = settings.dualPaneSplit.toString()
     }
 
     suspend fun addRoot(location: RootLocation) = context.dataStore.edit { prefs ->
