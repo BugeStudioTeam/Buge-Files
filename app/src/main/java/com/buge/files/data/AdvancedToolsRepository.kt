@@ -101,18 +101,19 @@ class AdvancedToolsRepository(private val context: Context) {
     }
 
     /** Extracts ZIP/APK/JAR/EPUB containers and blocks directory-traversal (Zip Slip) entry names. */
-    suspend fun extractZip(uri: Uri, destinationUri: Uri): OperationResult = withContext(Dispatchers.IO) {
+    suspend fun extractZip(uri: Uri, destinationUri: Uri, intoSubdirectory: Boolean = false): OperationResult = withContext(Dispatchers.IO) {
         val stream = input(uri) ?: return@withContext OperationResult(false, "Archive is no longer available")
+        val targetUri = if (intoSubdirectory) prepareSubdirectory(destinationUri, archiveStem(uri)) else destinationUri
         try {
             var extracted = 0
             ZipInputStream(BufferedInputStream(stream)).use { zip ->
                 while (true) {
                     val entry = zip.nextEntry ?: break
                     if (!safeArchivePath(entry.name)) return@withContext OperationResult(false, "Unsafe archive path was blocked")
-                    val result = if (destinationUri.scheme == ContentResolver.SCHEME_FILE) {
-                        extractToDirect(zip, entry.name, entry.isDirectory, destinationUri)
+                    val result = if (targetUri.scheme == ContentResolver.SCHEME_FILE) {
+                        extractToDirect(zip, entry.name, entry.isDirectory, targetUri)
                     } else {
-                        extractToDocument(zip, entry.name, entry.isDirectory, destinationUri)
+                        extractToDocument(zip, entry.name, entry.isDirectory, targetUri)
                     }
                     if (!result) return@withContext OperationResult(false, "Could not extract ${entry.name}")
                     if (!entry.isDirectory) extracted++
@@ -167,9 +168,10 @@ class AdvancedToolsRepository(private val context: Context) {
         }
     }
 
-    suspend fun extractArchive(archiveUri: Uri, destinationUri: Uri, password: String = ""): OperationResult = withContext(Dispatchers.IO) {
+    suspend fun extractArchive(archiveUri: Uri, destinationUri: Uri, password: String = "", intoSubdirectory: Boolean = false): OperationResult = withContext(Dispatchers.IO) {
         val (archive, temporary) = prepareArchive(archiveUri) ?: return@withContext OperationResult(false, "Archive is unavailable")
-        val destination = destinationUri.path?.let(::File) ?: return@withContext OperationResult(false, "Destination is unavailable")
+        val parent = destinationUri.path?.let(::File) ?: return@withContext OperationResult(false, "Destination is unavailable")
+        val destination = if (intoSubdirectory) File(parent, uniqueDirectoryName(parent, archiveStem(archiveUri))) else parent
         destination.mkdirs()
         val args = mutableListOf("x", "-y", "-o${destination.path}", archive.path)
         if (password.isNotBlank()) args.add("-p$password")
@@ -476,10 +478,50 @@ class AdvancedToolsRepository(private val context: Context) {
         resolver.openOutputStream(output.uri, "w")?.use { stream -> BufferedOutputStream(stream).use { bufferedOutput -> zip.copyTo(bufferedOutput) } } ?: return false
         return true
     }
-
     private fun safeArchivePath(name: String): Boolean {
         val normalized = name.replace('\\', '/')
         return normalized.isNotBlank() && !normalized.startsWith('/') && !normalized.split('/').any { it == ".." }
+    }
+
+    private fun archiveDisplayName(uri: Uri): String {
+        val name = if (uri.scheme == ContentResolver.SCHEME_FILE) {
+            uri.path?.substringAfterLast('/')
+        } else {
+            runCatching { DocumentFile.fromSingleUri(context, uri)?.name }.getOrNull() ?: uri.lastPathSegment
+        }
+        return name?.takeIf { it.isNotBlank() } ?: "Archive"
+    }
+
+    private fun archiveStem(uri: Uri): String {
+        val label = archiveDisplayName(uri)
+        val stem = label.substringBeforeLast('.', label)
+        val sanitized = stem.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().trim('.')
+        return sanitized.ifBlank { "Archive" }
+    }
+
+    private fun uniqueDirectoryName(parent: File, requested: String): String {
+        if (!File(parent, requested).exists()) return requested
+        var index = 1
+        while (File(parent, "$requested ($index)").exists()) index++
+        return "$requested ($index)"
+    }
+
+    private fun prepareSubdirectory(destinationUri: Uri, requested: String): Uri {
+        if (destinationUri.scheme == ContentResolver.SCHEME_FILE) {
+            val parent = destinationUri.path?.let(::File) ?: return destinationUri
+            val target = File(parent, uniqueDirectoryName(parent, requested))
+            target.mkdirs()
+            return Uri.fromFile(target)
+        }
+        val parent = DocumentFile.fromTreeUri(context, destinationUri)?.takeIf { it.exists() && it.isDirectory }
+            ?: return destinationUri
+        var name = requested
+        var index = 1
+        while (parent.findFile(name) != null) {
+            name = "$requested (${index++})"
+        }
+        val created = parent.createDirectory(name) ?: return destinationUri
+        return created.uri
     }
 
     private fun mimeForName(name: String): String = when (name.substringAfterLast('.', "").lowercase(Locale.ROOT)) {

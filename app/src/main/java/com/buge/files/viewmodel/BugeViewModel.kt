@@ -146,6 +146,8 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
     var pendingInfo by mutableStateOf<FileEntry?>(null)
     var archivePasswordTarget by mutableStateOf<FileEntry?>(null)
         private set
+    var extractTargets by mutableStateOf<List<FileEntry>>(emptyList())
+        private set
 
     fun browseScrollPosition(path: List<RootLocation>): BrowseScrollPosition? =
         browseScrollPositions[browsePathKey(path)]
@@ -758,6 +760,15 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun extractSelected() {
         val archives = selectedEntries().filter { it.isZipContainer() }
+        if (archives.isEmpty()) return
+        extractTargets = archives
+    }
+
+    fun cancelExtractRequest() { extractTargets = emptyList() }
+
+    fun confirmExtract(intoSubdirectory: Boolean) {
+        val archives = extractTargets
+        extractTargets = emptyList()
         val destination = navigationPath.lastOrNull()?.uri ?: return
         if (archives.isEmpty()) return
         viewModelScope.launch {
@@ -766,7 +777,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
             var failed = 0
             archives.forEach { archive ->
                 val local = if (needsMaterialize(archive)) materialize(archive) ?: archive else archive
-                val result = advancedToolsRepository.extractArchive(local.uri, destination)
+                val result = advancedToolsRepository.extractArchive(local.uri, destination, intoSubdirectory = intoSubdirectory)
                 if (result.success) extracted++ else failed++
             }
             isLoading = false
@@ -1209,10 +1220,17 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
     fun dismissArchive() { archiveTarget = null; archiveItems = emptyList(); archiveLoading = false }
     fun extractArchiveToCurrentLocation() {
         val archive = archiveTarget ?: return
+        extractTargets = listOf(archive)
+    }
+
+    fun confirmArchiveExtraction(intoSubdirectory: Boolean) {
+        val archive = extractTargets.firstOrNull()
+        extractTargets = emptyList()
+        if (archive == null) return
         val destination = navigationPath.lastOrNull() ?: return
         viewModelScope.launch {
             archiveLoading = true
-            val result = advancedToolsRepository.extractZip(archive.uri, destination.uri)
+            val result = advancedToolsRepository.extractZip(archive.uri, destination.uri, intoSubdirectory)
             archiveLoading = false
             showMessage(result.message)
             if (result.success) refresh()
