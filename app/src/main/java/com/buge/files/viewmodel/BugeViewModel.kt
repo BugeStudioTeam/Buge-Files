@@ -603,6 +603,37 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         secondarySelection = if (entry.uri in secondarySelection) secondarySelection - entry.uri else secondarySelection + entry.uri
     }
 
+    fun mirrorSecondaryToPrimary() {
+        val root = _currentRoot.value ?: return
+        _secondaryRoot.value = root
+        secondaryPath = navigationPath
+        secondarySelection = emptySet()
+        refreshSecondary()
+    }
+
+    fun copySelectedToSecondary(mode: ClipboardMode) {
+        val target = secondaryPath.lastOrNull() ?: return
+        val items = selectedEntries()
+        if (items.isEmpty()) return
+        runDirectTransfer(items, mode, target.uri)
+    }
+
+    fun copySecondaryToPrimary(mode: ClipboardMode) {
+        val target = navigationPath.lastOrNull() ?: return
+        val items = _secondaryEntries.value.filter { it.uri in secondarySelection }
+        if (items.isEmpty()) return
+        runDirectTransfer(items, mode, target.uri)
+    }
+
+    private fun runDirectTransfer(items: List<FileEntry>, mode: ClipboardMode, destination: Uri) {
+        if (taskRunning) {
+            showMessage(_settings.value.language.resolved().t("task_running"))
+            return
+        }
+        val task = FileTask(id = nextTaskId++, type = if (mode == ClipboardMode.MOVE) TaskType.MOVE else TaskType.COPY, entries = items)
+        runPasteTask(task, destination)
+    }
+
     fun clearSecondarySelection() { secondarySelection = emptySet() }
 
     fun toggleActivePane() {

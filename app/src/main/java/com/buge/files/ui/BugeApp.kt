@@ -398,8 +398,20 @@ fun BugeApp(
                             onChangeView = { viewModel.setViewMode(if (settings.viewMode == ViewMode.LIST) ViewMode.GRID else ViewMode.LIST) },
                             onClearSelection = viewModel::clearSelection,
                             onSelectAll = viewModel::selectAll,
-                            onCopy = { viewModel.copySelected(ClipboardMode.COPY) },
-                            onCut = { viewModel.copySelected(ClipboardMode.MOVE) },
+                            onCopy = {
+                                when {
+                                    viewModel.secondarySelection.isNotEmpty() -> viewModel.copySecondaryToPrimary(ClipboardMode.COPY)
+                                    settings.dualPane && dualPaneAllowed -> viewModel.copySelectedToSecondary(ClipboardMode.COPY)
+                                    else -> viewModel.copySelected(ClipboardMode.COPY)
+                                }
+                            },
+                            onCut = {
+                                when {
+                                    viewModel.secondarySelection.isNotEmpty() -> viewModel.copySecondaryToPrimary(ClipboardMode.MOVE)
+                                    settings.dualPane && dualPaneAllowed -> viewModel.copySelectedToSecondary(ClipboardMode.MOVE)
+                                    else -> viewModel.copySelected(ClipboardMode.MOVE)
+                                }
+                            },
                             onRename = {
                                 if (selected.size == 1) renameTarget = selected.first() else bulkRenameRequest = true
                             },
@@ -467,9 +479,13 @@ fun BugeApp(
                         when (destination) {
                             AppDestination.BROWSE -> {
                                 val dualPaneActive = settings.dualPane && dualPaneAllowed
+                                LaunchedEffect(dualPaneActive) {
+                                    if (dualPaneActive && viewModel.secondaryPath.isEmpty()) {
+                                        viewModel.mirrorSecondaryToPrimary()
+                                    }
+                                }
                                 if (dualPaneActive) {
-                                    var splitDrag by remember { mutableStateOf<Float?>(null) }
-                                    val split = (splitDrag ?: settings.dualPaneSplit).coerceIn(0.25f, 0.75f)
+                                    val split = 0.66f
                                     Row(Modifier.fillMaxSize().padding(padding)) {
                                         Box(Modifier.weight(split).fillMaxHeight()) {
                                             BrowseScreen(
@@ -514,27 +530,7 @@ fun BugeApp(
                                                 onPaneActivate = { viewModel.setActivePane(false) }
                                             )
                                         }
-                                        BoxWithConstraints(Modifier.width(if (wide) 14.dp else 10.dp).fillMaxHeight()) {
-                                            val handleWidth = constraints.maxWidth.toFloat().coerceAtLeast(1f)
-                                            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
-                                                HorizontalDivider(Modifier.align(Alignment.Center), color = MaterialTheme.colorScheme.outlineVariant)
-                                            }
-                                            Box(
-                                                Modifier.fillMaxSize().pointerInput(handleWidth, split) {
-                                                    detectDragGestures(
-                                                        onDragEnd = {
-                                                            splitDrag?.let { viewModel.updateSettings(settings.copy(dualPaneSplit = it.coerceIn(0.25f, 0.75f))) }
-                                                            splitDrag = null
-                                                        },
-                                                        onDragCancel = { splitDrag = null }
-                                                    ) { change, dragAmount ->
-                                                        change.consume()
-                                                        val total = size.width.toFloat().coerceAtLeast(1f)
-                                                        splitDrag = ((splitDrag ?: split) + dragAmount.x / total * (1f + handleWidth / total)).coerceIn(0.25f, 0.75f)
-                                                    }
-                                                }
-                                            )
-                                        }
+                                        Box(Modifier.width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant))
                                         Box(Modifier.weight(1f - split).fillMaxHeight()) {
                                             BrowseScreen(
                                                 viewModel = viewModel,
