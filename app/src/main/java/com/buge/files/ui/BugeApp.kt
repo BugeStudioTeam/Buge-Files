@@ -718,6 +718,14 @@ fun BugeApp(
                 onDelete = { deleteRequest = listOf(file); viewModel.dismissInfo() }
             )
         }
+        if (viewModel.extractTargets.isNotEmpty()) {
+            ExtractDestinationDialog(
+                language = language,
+                count = viewModel.extractTargets.size,
+                onConfirm = viewModel::confirmExtract,
+                onDismiss = viewModel::cancelExtractRequest
+            )
+        }
         if (viewModel.archivePasswordTarget != null) {
             ArchivePasswordDialog(
                 language = language,
@@ -2587,6 +2595,35 @@ private fun sortLabel(language: AppLanguage, option: SortOption): String = when 
     SortOption.TYPE -> language.t("sort_type")
 }
 
+@Composable
+private fun ExtractDestinationDialog(language: AppLanguage, count: Int, onConfirm: (Boolean) -> Unit, onDismiss: () -> Unit) {
+    var createSubdirectory by remember { mutableStateOf(true) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(language.t("extract")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Choose where to place the extracted content of $count archive(s).")
+                Row(Modifier.fillMaxWidth().clickable { createSubdirectory = true }, verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = createSubdirectory, onClick = { createSubdirectory = true })
+                    Column(Modifier.weight(1f)) {
+                        Text("Extract into a subdirectory", style = MaterialTheme.typography.bodyLarge)
+                        Text("A new folder named after the archive is created.", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                Row(Modifier.fillMaxWidth().clickable { createSubdirectory = false }, verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = !createSubdirectory, onClick = { createSubdirectory = false })
+                    Column(Modifier.weight(1f)) {
+                        Text("Do not create a subdirectory", style = MaterialTheme.typography.bodyLarge)
+                        Text("Files are extracted directly into the current folder.", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onConfirm(createSubdirectory) }) { Text(language.t("extract")) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
 
 @Composable
 private fun CompressArchiveDialog(language: AppLanguage, onDismiss: () -> Unit, onConfirm: (String, ArchiveOptions) -> Unit) {
