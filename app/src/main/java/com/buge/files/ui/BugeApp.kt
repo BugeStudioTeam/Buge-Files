@@ -353,6 +353,7 @@ fun BugeApp(
     BugeTheme(settings) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = maxWidth >= 600.dp
+            val dualPaneAllowed = maxWidth >= 360.dp
             Row(Modifier.fillMaxSize()) {
                 if (wide) {
                     BugeNavigationRail(
@@ -465,7 +466,7 @@ fun BugeApp(
                     ) { destination ->
                         when (destination) {
                             AppDestination.BROWSE -> {
-                                val dualPaneActive = settings.dualPane && wide
+                                val dualPaneActive = settings.dualPane && dualPaneAllowed
                                 if (dualPaneActive) {
                                     var splitDrag by remember { mutableStateOf<Float?>(null) }
                                     val split = (splitDrag ?: settings.dualPaneSplit).coerceIn(0.25f, 0.75f)
@@ -483,7 +484,7 @@ fun BugeApp(
                                                 searchPath = searchPath,
                                                 isLoading = viewModel.isLoading,
                                                 viewMode = settings.viewMode,
-                                                compact = settings.compactMode,
+                                                compact = settings.compactMode || dualPaneActive,
                                                 showThumbnails = settings.showThumbnails,
                                                 activeTask = activeTask,
                                                 taskCount = tasks.size,
@@ -513,7 +514,7 @@ fun BugeApp(
                                                 onPaneActivate = { viewModel.setActivePane(false) }
                                             )
                                         }
-                                        BoxWithConstraints(Modifier.width(14.dp).fillMaxHeight()) {
+                                        BoxWithConstraints(Modifier.width(if (wide) 14.dp else 10.dp).fillMaxHeight()) {
                                             val handleWidth = constraints.maxWidth.toFloat().coerceAtLeast(1f)
                                             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
                                                 HorizontalDivider(Modifier.align(Alignment.Center), color = MaterialTheme.colorScheme.outlineVariant)
@@ -547,7 +548,7 @@ fun BugeApp(
                                                 searchPath = null,
                                                 isLoading = viewModel.secondaryLoading,
                                                 viewMode = settings.viewMode,
-                                                compact = settings.compactMode,
+                                                compact = settings.compactMode || dualPaneActive,
                                                 showThumbnails = settings.showThumbnails,
                                                 activeTask = null,
                                                 taskCount = 0,
