@@ -470,6 +470,7 @@ fun BugeApp(
                     },
                     snackbarHost = { SnackbarHost(hostState = snackbars) }
                 ) { padding ->
+                    val dualPaneActive = settings.dualPane && dualPaneAllowed
                     AnimatedContent(
                         targetState = viewModel.destination,
                         transitionSpec = { (fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) togetherWith fadeOut()) },
@@ -477,7 +478,6 @@ fun BugeApp(
                     ) { destination ->
                         when (destination) {
                             AppDestination.BROWSE -> {
-                                val dualPaneActive = settings.dualPane && dualPaneAllowed
                                 LaunchedEffect(dualPaneActive) {
                                     if (dualPaneActive && viewModel.secondaryPath.isEmpty()) {
                                         viewModel.mirrorSecondaryToPrimary()
@@ -548,7 +548,7 @@ fun BugeApp(
                                                 activeTask = null,
                                                 taskCount = 0,
                                                 selection = viewModel.secondarySelection,
-                                                onSelectionChange = { },
+                                                onSelectionChange = viewModel::updateSecondarySelection,
                                                 isBookmarked = viewModel.secondaryPath.lastOrNull()?.let(viewModel::isBookmarked) ?: false,
                                                 collapseOnSearch = !settings.keepSearchOnEnter,
                                                 onRequestFolder = onRequestFolder,
@@ -626,14 +626,23 @@ fun BugeApp(
                                 onRemoveFile = viewModel::toggleFileFavorite
                             )
                             AppDestination.STORAGE -> StorageScreen(
-                                modifier = Modifier.padding(padding), language = language, root = currentRoot, data = storage,
+                                modifier = Modifier.padding(padding), language = language,
+                                root = if (dualPaneActive && viewModel.secondaryActive) secondaryRoot else currentRoot,
+                                data = storage,
                                 loading = viewModel.isStorageLoading, onRequestFolder = onRequestFolder,
                                 onRefresh = viewModel::refreshStorage,
                                 onOpenFile = { if (pickOnly) onOpenFile(it) else viewModel.openEntry(it, onOpenFile) },
                                 onInfo = viewModel::showInfo,
                                 onDeleteFile = viewModel::deleteFromStorage,
                                 roots = roots,
-                                onSelectRoot = { location -> viewModel.selectRoot(location, reportFailure = true); viewModel.refreshStorage() }
+                                onSelectRoot = { location ->
+                                    if (dualPaneActive && viewModel.secondaryActive) {
+                                        viewModel.selectSecondaryRoot(location, reportFailure = true)
+                                    } else {
+                                        viewModel.selectRoot(location, reportFailure = true)
+                                    }
+                                    viewModel.refreshStorage()
+                                }
                             )
                             AppDestination.SETTINGS -> SettingsScreen(
                                 modifier = Modifier.padding(padding), language = language, settings = settings,
@@ -1046,7 +1055,7 @@ private fun BugeSearchBar(
                 if (collapseOnSearch) scope.launch { searchBarState.animateToCollapsed() }
                 keyboard?.hide()
             },
-            placeholder = { Text(placeholder) },
+            placeholder = { Text(placeholder, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
             leadingIcon = { Icon(Icons.Outlined.Search, null) },
             trailingIcon = {
                 if (textFieldState.text.isNotEmpty()) IconButton(onClick = { textFieldState.setTextAndPlaceCursorAtEnd("") }) { Icon(Icons.Outlined.Close, null) }
