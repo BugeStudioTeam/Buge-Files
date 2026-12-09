@@ -353,6 +353,7 @@ fun BugeApp(
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = maxWidth >= 600.dp
             val dualPaneAllowed = maxWidth >= 360.dp
+            val dualPaneActive = settings.dualPane && dualPaneAllowed
             Row(Modifier.fillMaxSize()) {
                 if (wide) {
                     BugeNavigationRail(
@@ -368,11 +369,13 @@ fun BugeApp(
                     topBar = {
                         BugeTopBar(
                             language = language,
-                            root = currentRoot,
+                            root = if (dualPaneActive && viewModel.secondaryActive) secondaryRoot else currentRoot,
                             roots = roots,
                             selectionCount = viewModel.selection.size,
                             titleText = when (viewModel.destination) {
-                                AppDestination.BROWSE -> if (viewModel.navigationPath.size > 1) viewModel.navigationPath.lastOrNull()?.label.orEmpty() else ""
+                                AppDestination.BROWSE -> if (dualPaneActive && viewModel.secondaryActive) {
+                                    if (viewModel.secondaryPath.size > 1) viewModel.secondaryPath.lastOrNull()?.label.orEmpty() else ""
+                                } else if (viewModel.navigationPath.size > 1) viewModel.navigationPath.lastOrNull()?.label.orEmpty() else ""
                                 AppDestination.RECENTS -> language.t("recents")
                                 AppDestination.FAVORITES -> language.t("favorites")
                                 AppDestination.STORAGE -> language.t("storage")
@@ -382,10 +385,17 @@ fun BugeApp(
                             viewMode = settings.viewMode,
                             taskCount = tasks.size,
                             onToggleRootMenu = { showRootMenu = !showRootMenu },
-                            onSelectRoot = { viewModel.selectRoot(it, reportFailure = true); showRootMenu = false },
+                            onSelectRoot = {
+                                if (dualPaneActive && viewModel.secondaryActive) viewModel.selectSecondaryRoot(it, reportFailure = true)
+                                else viewModel.selectRoot(it, reportFailure = true)
+                                showRootMenu = false
+                            },
                             onShowTasks = { showTasks = true },
                             onShowActions = { showActions = true },
-                            onRefresh = { viewModel.refresh(reportFailure = true) },
+                            onRefresh = {
+                                if (dualPaneActive && viewModel.secondaryActive) viewModel.refreshSecondary(reportFailure = true)
+                                else viewModel.refresh(reportFailure = true)
+                            },
                             onCopyPath = {
                                 val path = viewModel.currentLocationPath()
                                 if (path.isBlank()) viewModel.showMessage(language.t("read_failed"))
@@ -470,7 +480,6 @@ fun BugeApp(
                     },
                     snackbarHost = { SnackbarHost(hostState = snackbars) }
                 ) { padding ->
-                    val dualPaneActive = settings.dualPane && dualPaneAllowed
                     AnimatedContent(
                         targetState = viewModel.destination,
                         transitionSpec = { (fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) togetherWith fadeOut()) },
