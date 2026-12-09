@@ -197,7 +197,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -485,8 +484,14 @@ fun BugeApp(
                                     }
                                 }
                                 if (dualPaneActive) {
-                                    val split = 0.66f
-                                    Row(Modifier.fillMaxSize().padding(padding)) {
+                                    val split = 0.35f
+                                    val gap = 0.65f
+                                    Row(
+                                        Modifier.fillMaxSize().padding(padding),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.Top
+                                    ) {
+                                        Box(Modifier.weight(gap / 2f).fillMaxHeight())
                                         Box(Modifier.weight(split).fillMaxHeight()) {
                                             BrowseScreen(
                                                 viewModel = viewModel,
@@ -531,7 +536,7 @@ fun BugeApp(
                                             )
                                         }
                                         Box(Modifier.width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant))
-                                        Box(Modifier.weight(1f - split).fillMaxHeight()) {
+                                        Box(Modifier.weight(split).fillMaxHeight()) {
                                             BrowseScreen(
                                                 viewModel = viewModel,
                                                 modifier = Modifier.fillMaxSize(),
@@ -574,6 +579,7 @@ fun BugeApp(
                                                 onPaneActivate = { viewModel.setActivePane(true) }
                                             )
                                         }
+                                        Box(Modifier.weight(gap / 2f).fillMaxHeight())
                                     }
                                 } else {
                                     BrowseScreen(
