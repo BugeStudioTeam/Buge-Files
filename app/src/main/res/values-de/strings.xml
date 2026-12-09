@@ -228,4 +228,9 @@
     <string name="cut">Ausschneiden</string>
     <string name="reverse_sort">Umgekehrte Reihenfolge</string>
     <string name="reverse_sort_summary">Von Z nach A oder vom größten zuerst</string>
+    <string name="dual_pane">Zwei-Bereiche-Modus</string>
+    <string name="dual_pane_summary">Einen zweiten Ordnerbereich nebeneinander anzeigen</string>
+    <string name="dual_pane_pick_folder">Ordner auswählen</string>
+    <string name="dual_pane_pick_folder_sub">Wähle einen Ordner für den zweiten Bereich.</string>
+    <string name="dual_pane_select">Ordner wählen</string>
 </resources>

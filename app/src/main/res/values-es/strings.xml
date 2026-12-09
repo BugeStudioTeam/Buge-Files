@@ -228,4 +228,9 @@
     <string name="cut">Cortar</string>
     <string name="reverse_sort">Orden inverso</string>
     <string name="reverse_sort_summary">Ordenar de Z a A o del mayor al menor</string>
+    <string name="dual_pane">Modo de dos paneles</string>
+    <string name="dual_pane_summary">Mostrar un segundo panel de carpetas en paralelo</string>
+    <string name="dual_pane_pick_folder">Elige una carpeta</string>
+    <string name="dual_pane_pick_folder_sub">Elige una carpeta para el segundo panel.</string>
+    <string name="dual_pane_select">Elegir carpeta</string>
 </resources>

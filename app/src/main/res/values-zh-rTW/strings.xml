@@ -228,4 +228,9 @@
     <string name="cut">剪下</string>
     <string name="reverse_sort">反向排序</string>
     <string name="reverse_sort_summary">從 Z 到 A 或從大到小排序</string>
+    <string name="dual_pane">雙窗格模式</string>
+    <string name="dual_pane_summary">並排顯示第二個資料夾窗格</string>
+    <string name="dual_pane_pick_folder">選擇資料夾</string>
+    <string name="dual_pane_pick_folder_sub">為第二個窗格選擇一個資料夾。</string>
+    <string name="dual_pane_select">選擇資料夾</string>
 </resources>

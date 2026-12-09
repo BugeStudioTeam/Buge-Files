@@ -228,4 +228,9 @@
     <string name="cut">Cortar</string>
     <string name="reverse_sort">Ordem inversa</string>
     <string name="reverse_sort_summary">Ordenar de Z a A ou do maior para o menor</string>
+    <string name="dual_pane">Modo de dois painéis</string>
+    <string name="dual_pane_summary">Mostrar um segundo painel de pastas lado a lado</string>
+    <string name="dual_pane_pick_folder">Escolher uma pasta</string>
+    <string name="dual_pane_pick_folder_sub">Escolha uma pasta para o segundo painel.</string>
+    <string name="dual_pane_select">Escolher pasta</string>
 </resources>
