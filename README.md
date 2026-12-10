@@ -99,7 +99,6 @@
 ### Requirements
 
 - JDK 17
-- Android NDK (optional, only few versions need it)
 - Android SDK
 
 ### Build command
