@@ -349,11 +349,13 @@ fun BugeApp(
         }
     }
 
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp.dp
+    val wide = screenWidthDp >= 600.dp
+    val dualPaneAllowed = screenWidthDp >= 360.dp
+    val dualPaneActive = settings.dualPane && dualPaneAllowed
+
     BugeTheme(settings) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val wide = maxWidth >= 600.dp
-            val dualPaneAllowed = maxWidth >= 360.dp
-            val dualPaneActive = settings.dualPane && dualPaneAllowed
             Row(Modifier.fillMaxSize()) {
                 if (wide) {
                     BugeNavigationRail(
@@ -863,7 +865,12 @@ fun BugeApp(
             ExtractDestinationDialog(
                 language = language,
                 count = viewModel.extractTargets.size,
-                onConfirm = viewModel::confirmExtract,
+                currentDestination = if (dualPaneActive && viewModel.secondaryActive) {
+                    viewModel.secondaryPath.lastOrNull()?.uri?.toString() ?: "Current folder"
+                } else {
+                    viewModel.navigationPath.lastOrNull()?.uri?.toString() ?: "Current folder"
+                },
+                onConfirm = { destination, intoSubdirectory, deferToTaskList -> viewModel.confirmExtract(destination, intoSubdirectory, deferToTaskList) },
                 onDismiss = viewModel::cancelExtractRequest
             )
         }
@@ -2657,12 +2664,14 @@ private fun taskIcon(type: TaskType): ImageVector = when (type) {
     TaskType.COPY -> Icons.Outlined.ContentCopy
     TaskType.MOVE -> Icons.AutoMirrored.Outlined.DriveFileMove
     TaskType.COMPRESS -> Icons.Outlined.Archive
+    TaskType.EXTRACT -> Icons.Outlined.FolderOpen
 }
 
 private fun taskTitle(task: FileTask, language: AppLanguage): String = when (task.type) {
     TaskType.COMPRESS -> task.archiveName ?: language.t("compress")
     TaskType.MOVE -> "${language.t("move")} ${task.entries.firstOrNull()?.name.orEmpty()}".trim()
     TaskType.COPY -> "${language.t("copy")} ${task.entries.firstOrNull()?.name.orEmpty()}".trim()
+    TaskType.EXTRACT -> "${language.t("extract")} ${task.entries.firstOrNull()?.name.orEmpty()}".trim()
 }
 
 private fun taskStateLabel(task: FileTask, language: AppLanguage): String = when (task.state) {
@@ -2769,14 +2778,49 @@ private fun sortLabel(language: AppLanguage, option: SortOption): String = when 
 }
 
 @Composable
-private fun ExtractDestinationDialog(language: AppLanguage, count: Int, onConfirm: (Boolean) -> Unit, onDismiss: () -> Unit) {
+private fun ExtractDestinationDialog(
+    language: AppLanguage,
+    count: Int,
+    currentDestination: String,
+    onConfirm: (Uri?, Boolean, Boolean) -> Unit,
+    onDismiss: () -> Unit
+) {
     var createSubdirectory by remember { mutableStateOf(true) }
+    var deferToTaskList by remember { mutableStateOf(false) }
+    var destinationInput by remember { mutableStateOf(currentDestination) }
+    val resolvedDestination = remember(destinationInput, currentDestination) {
+        if (destinationInput.trim() == currentDestination.trim()) Uri.parse(currentDestination) else null
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(language.t("extract")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Choose where to place the extracted content of $count archive(s).")
+                OutlinedTextField(
+                    value = destinationInput,
+                    onValueChange = { destinationInput = it },
+                    enabled = !deferToTaskList,
+                    label = { Text("Destination folder") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().clickable { deferToTaskList = !deferToTaskList },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(checked = deferToTaskList, onCheckedChange = { deferToTaskList = it })
+                    Column(Modifier.weight(1f)) {
+                        Text("Add to task list", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            if (deferToTaskList) "Nothing is extracted now; the task waits in the task list until you start it."
+                            else if (resolvedDestination == null) "The typed path is not a folder of the current storage, so the task is added to the task list."
+                            else "The archive is extracted as soon as you confirm.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
                 Row(Modifier.fillMaxWidth().clickable { createSubdirectory = true }, verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(selected = createSubdirectory, onClick = { createSubdirectory = true })
                     Column(Modifier.weight(1f)) {
@@ -2788,12 +2832,17 @@ private fun ExtractDestinationDialog(language: AppLanguage, count: Int, onConfir
                     RadioButton(selected = !createSubdirectory, onClick = { createSubdirectory = false })
                     Column(Modifier.weight(1f)) {
                         Text("Do not create a subdirectory", style = MaterialTheme.typography.bodyLarge)
-                        Text("Files are extracted directly into the current folder.", style = MaterialTheme.typography.bodySmall)
+                        Text("Files are extracted directly into the destination folder.", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onConfirm(createSubdirectory) }) { Text(language.t("extract")) } },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(resolvedDestination, createSubdirectory, deferToTaskList || resolvedDestination == null) },
+                enabled = deferToTaskList || resolvedDestination != null || destinationInput.isBlank()
+            ) { Text(language.t("extract")) }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }
