@@ -893,26 +893,15 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun cancelExtractRequest() { extractTargets = emptyList() }
 
-    fun confirmExtract(intoSubdirectory: Boolean) {
+    fun confirmExtract(destination: Uri?, intoSubdirectory: Boolean) {
         val archives = extractTargets
         extractTargets = emptyList()
-        val destination = navigationPath.lastOrNull()?.uri ?: return
         if (archives.isEmpty()) return
-        viewModelScope.launch {
-            isLoading = true
-            var extracted = 0
-            var failed = 0
-            archives.forEach { archive ->
-                val local = if (needsMaterialize(archive)) materialize(archive) ?: archive else archive
-                val result = advancedToolsRepository.extractArchive(local.uri, destination, intoSubdirectory = intoSubdirectory)
-                if (result.success) extracted++ else failed++
-            }
-            isLoading = false
-            showMessage(if (failed == 0) "Extracted $extracted archive(s)" else "Extracted $extracted archive(s); $failed failed")
-            clearSelection()
-            refresh()
-        }
+        val target = destination ?: navigationPath.lastOrNull()?.uri ?: return
+        enqueueTask(TaskType.EXTRACT, archives, destination = target, intoSubdirectory = intoSubdirectory)
     }
+
+    fun confirmExtract(intoSubdirectory: Boolean) = confirmExtract(null, intoSubdirectory)
 
     fun compressSelected(archiveName: String, options: ArchiveOptions) {
         val items = selectedEntries()
@@ -920,8 +909,23 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         enqueueTask(TaskType.COMPRESS, items, archiveName, options)
     }
 
-    private fun enqueueTask(type: TaskType, items: List<FileEntry>, archiveName: String? = null, options: ArchiveOptions? = null) {
-        val task = FileTask(id = nextTaskId++, type = type, entries = items, archiveName = archiveName, archiveOptions = options)
+    private fun enqueueTask(
+        type: TaskType,
+        items: List<FileEntry>,
+        archiveName: String? = null,
+        options: ArchiveOptions? = null,
+        destination: Uri? = null,
+        intoSubdirectory: Boolean = true
+    ) {
+        val task = FileTask(
+            id = nextTaskId++,
+            type = type,
+            entries = items,
+            archiveName = archiveName,
+            archiveOptions = options,
+            destination = destination,
+            intoSubdirectory = intoSubdirectory
+        )
         _tasks.value = _tasks.value + task
         activeTaskId = task.id
         clearSelection()
@@ -1056,6 +1060,8 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         if (taskRunning) return
         if (task.type == TaskType.COMPRESS) {
             runCompressTask(task, location.uri)
+        } else if (task.type == TaskType.EXTRACT) {
+            runExtractTask(task, task.destination ?: location.uri)
         } else {
             runPasteTask(task, location.uri)
         }
@@ -1082,6 +1088,37 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
                 refresh()
             } else {
                 updateTask(task.id) { it.copy(state = TaskState.FAILED, detail = result.message) }
+            }
+        }
+    }
+
+    private fun runExtractTask(task: FileTask, destination: Uri) {
+        viewModelScope.launch {
+            taskRunning = true
+            updateTask(task.id) { it.copy(state = TaskState.RUNNING) }
+            isLoading = true
+            var extracted = 0
+            val failures = mutableListOf<String>()
+            task.entries.forEach { archive ->
+                val local = if (needsMaterialize(archive)) materialize(archive) ?: archive else archive
+                val result = advancedToolsRepository.extractArchive(
+                    local.uri,
+                    destination,
+                    intoSubdirectory = task.intoSubdirectory
+                )
+                if (result.success) extracted++ else failures += result.message
+            }
+            isLoading = false
+            taskRunning = false
+            val failed = failures.size
+            val message = if (failed == 0) "Extracted $extracted archive(s)" else "Extracted $extracted archive(s); $failed failed"
+            showMessage(message)
+            if (failed == 0) {
+                removeTask(task.id)
+                refresh()
+                refreshSecondary(reportFailure = false)
+            } else {
+                updateTask(task.id) { it.copy(state = TaskState.FAILED, detail = failures.first()) }
             }
         }
     }

@@ -14,7 +14,7 @@ enum class SortOption { NAME, DATE, SIZE, TYPE }
 enum class ClipboardMode { COPY, MOVE }
 enum class ThemePreference { SYSTEM, LIGHT, DARK }
 enum class ColorSource { DYNAMIC, INDIGO, OCEAN, FOREST, SUNSET, ORCHID }
-enum class TaskType { COPY, MOVE, COMPRESS }
+enum class TaskType { COPY, MOVE, COMPRESS, EXTRACT }
 enum class TaskState { PENDING, RUNNING, COMPLETED, FAILED }
 enum class ArchiveFormat(val extension: String, val sevenZipType: String) {
     SEVEN_ZIP("7z", "7z"),
@@ -170,6 +170,8 @@ data class FileTask(
     val entries: List<FileEntry>,
     val archiveName: String? = null,
     val archiveOptions: ArchiveOptions? = null,
+    val destination: Uri? = null,
+    val intoSubdirectory: Boolean = true,
     val state: TaskState = TaskState.PENDING,
     val runs: Int = 0,
     val detail: String? = null
