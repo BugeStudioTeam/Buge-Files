@@ -349,11 +349,13 @@ fun BugeApp(
         }
     }
 
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp.dp
+    val wide = screenWidthDp >= 600.dp
+    val dualPaneAllowed = screenWidthDp >= 360.dp
+    val dualPaneActive = settings.dualPane && dualPaneAllowed
+
     BugeTheme(settings) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val wide = maxWidth >= 600.dp
-            val dualPaneAllowed = maxWidth >= 360.dp
-            val dualPaneActive = settings.dualPane && dualPaneAllowed
             Row(Modifier.fillMaxSize()) {
                 if (wide) {
                     BugeNavigationRail(
