@@ -893,15 +893,35 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun cancelExtractRequest() { extractTargets = emptyList() }
 
-    fun confirmExtract(destination: Uri?, intoSubdirectory: Boolean) {
+    fun confirmExtract(destination: Uri?, intoSubdirectory: Boolean, deferToTaskList: Boolean = false) {
         val archives = extractTargets
         extractTargets = emptyList()
         if (archives.isEmpty()) return
         val target = destination ?: navigationPath.lastOrNull()?.uri ?: return
-        enqueueTask(TaskType.EXTRACT, archives, destination = target, intoSubdirectory = intoSubdirectory)
+        if (deferToTaskList) {
+            enqueueTask(TaskType.EXTRACT, archives, destination = target, intoSubdirectory = intoSubdirectory)
+        } else {
+            executeExtractNow(archives, target, intoSubdirectory)
+        }
     }
 
     fun confirmExtract(intoSubdirectory: Boolean) = confirmExtract(null, intoSubdirectory)
+
+    private fun executeExtractNow(archives: List<FileEntry>, destination: Uri, intoSubdirectory: Boolean) {
+        if (taskRunning) {
+            enqueueTask(TaskType.EXTRACT, archives, destination = destination, intoSubdirectory = intoSubdirectory)
+            return
+        }
+        val placeholder = FileTask(
+            id = -1L,
+            type = TaskType.EXTRACT,
+            entries = archives,
+            destination = destination,
+            intoSubdirectory = intoSubdirectory
+        )
+        clearSelection()
+        runExtractTask(placeholder, destination)
+    }
 
     fun compressSelected(archiveName: String, options: ArchiveOptions) {
         val items = selectedEntries()
@@ -1114,10 +1134,10 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
             val message = if (failed == 0) "Extracted $extracted archive(s)" else "Extracted $extracted archive(s); $failed failed"
             showMessage(message)
             if (failed == 0) {
-                removeTask(task.id)
+                if (task.id >= 0L) removeTask(task.id)
                 refresh()
                 refreshSecondary(reportFailure = false)
-            } else {
+            } else if (task.id >= 0L) {
                 updateTask(task.id) { it.copy(state = TaskState.FAILED, detail = failures.first()) }
             }
         }

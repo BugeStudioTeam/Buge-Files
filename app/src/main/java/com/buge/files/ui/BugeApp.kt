@@ -15,8 +15,6 @@ import android.net.Uri
 import android.os.SystemClock
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
@@ -870,7 +868,7 @@ fun BugeApp(
                 } else {
                     viewModel.navigationPath.lastOrNull()?.uri?.toString() ?: "Current folder"
                 },
-                onConfirm = { destination, intoSubdirectory -> viewModel.confirmExtract(destination, intoSubdirectory) },
+                onConfirm = { destination, intoSubdirectory, deferToTaskList -> viewModel.confirmExtract(destination, intoSubdirectory, deferToTaskList) },
                 onDismiss = viewModel::cancelExtractRequest
             )
         }
@@ -2782,14 +2780,14 @@ private fun ExtractDestinationDialog(
     language: AppLanguage,
     count: Int,
     currentDestination: String,
-    onConfirm: (Uri?, Boolean) -> Unit,
+    onConfirm: (Uri?, Boolean, Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
     var createSubdirectory by remember { mutableStateOf(true) }
-    var customDestination by remember { mutableStateOf<String?>(null) }
-    val destinationLabel = customDestination ?: currentDestination
-    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) customDestination = uri.toString()
+    var deferToTaskList by remember { mutableStateOf(false) }
+    var destinationInput by remember { mutableStateOf(currentDestination) }
+    val resolvedDestination = remember(destinationInput, currentDestination) {
+        if (destinationInput.trim() == currentDestination.trim()) Uri.parse(currentDestination) else null
     }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -2797,22 +2795,29 @@ private fun ExtractDestinationDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Choose where to place the extracted content of $count archive(s).")
+                OutlinedTextField(
+                    value = destinationInput,
+                    onValueChange = { destinationInput = it },
+                    enabled = !deferToTaskList,
+                    label = { Text("Destination folder") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
                 Row(
-                    modifier = Modifier.fillMaxWidth().clickable { folderPicker.launch(null) },
+                    modifier = Modifier.fillMaxWidth().clickable { deferToTaskList = !deferToTaskList },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Outlined.Folder, null, tint = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.width(8.dp))
+                    Checkbox(checked = deferToTaskList, onCheckedChange = { deferToTaskList = it })
                     Column(Modifier.weight(1f)) {
-                        Text("Destination folder", style = MaterialTheme.typography.bodyLarge)
+                        Text("Add to task list", style = MaterialTheme.typography.bodyLarge)
                         Text(
-                            destinationLabel,
+                            if (deferToTaskList) "Nothing is extracted now; the task waits in the task list until you start it."
+                            else if (resolvedDestination == null) "The typed path is not a folder of the current storage, so the task is added to the task list."
+                            else "The archive is extracted as soon as you confirm.",
                             style = MaterialTheme.typography.bodySmall,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Text("Change", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
                 }
                 Row(Modifier.fillMaxWidth().clickable { createSubdirectory = true }, verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(selected = createSubdirectory, onClick = { createSubdirectory = true })
@@ -2828,15 +2833,13 @@ private fun ExtractDestinationDialog(
                         Text("Files are extracted directly into the destination folder.", style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                Text(
-                    "The task is added to the task list and runs in the background.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(customDestination?.let(Uri::parse), createSubdirectory) }) { Text(language.t("extract")) }
+            TextButton(
+                onClick = { onConfirm(resolvedDestination, createSubdirectory, deferToTaskList || resolvedDestination == null) },
+                enabled = deferToTaskList || resolvedDestination != null || destinationInput.isBlank()
+            ) { Text(language.t("extract")) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
