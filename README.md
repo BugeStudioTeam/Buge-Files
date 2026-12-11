@@ -43,11 +43,11 @@
 ### Core Capabilities
 
 | Feature                             | Description                                                                      |
-| ----------------------------------- | -------------------------------------------------------------------------------- |
+| ----------------------------------- | -------------------------------------------------------------------------------- 
 | **Material Design 3 Expressive** | Clean, system-themed interface that follows the latest Google Android design guidelines |
-| **File Browsing**                   | Browse and manage files and folders with a modern card-style layout              |
-| **Smart Categories**                | Automatically organize files by type for quick access                            |
-| **Storage Overview**                | View storage usage with visual progress indicators                               |
+| **File Browsing**                   | Browse and manage files and folders with a modern card-style layout              
+| **Smart Categories**                | Automatically organize files by type for quick access                            
+| **Storage Overview**                | View storage usage with visual progress indicators                               
 
 ### File Manager
 
@@ -85,6 +85,7 @@
 | ----------- | ---------------------- |
 | Android OS | 8.0 (API 26) or higher |
 | ROOT (optional) | Device has been rooted and authorized |
+| Shizuku (optional) | Installed and authorized |
 
 ---
 
@@ -99,7 +100,6 @@
 ### Requirements
 
 - JDK 17
-- Android NDK (optional, only few versions need it)
 - Android SDK
 
 ### Build command
