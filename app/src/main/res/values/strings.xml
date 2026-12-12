@@ -239,6 +239,10 @@
     <string name="no_results">No results</string>
     <string name="no_results_sub">Try a different search term.</string>
     <string name="dual_pane">Two-pane mode</string>
+    <string name="pane_default">Default</string>
+    <string name="swipe_dual_pane">Swipe dual pane</string>
+    <string name="set_as_default_page">Set as default page</string>
+    <string name="default_page_set">Default page set</string>
     <string name="dual_pane_summary">Show a second folder pane side by side</string>
     <string name="dual_pane_pick_folder">Pick a folder</string>
     <string name="dual_pane_pick_folder_sub">Choose a folder for the second pane.</string>

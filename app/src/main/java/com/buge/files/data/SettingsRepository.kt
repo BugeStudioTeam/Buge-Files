@@ -45,7 +45,13 @@ class SettingsRepository(private val context: Context) {
         val highlightLastVisited = booleanPreferencesKey("highlight_last_visited")
         val keepSearchOnEnter = booleanPreferencesKey("keep_search_on_enter")
         val dualPane = booleanPreferencesKey("dual_pane")
+        val paneMode = stringPreferencesKey("pane_mode")
         val dualPaneSplit = stringPreferencesKey("dual_pane_split")
+        val defaultPath = stringPreferencesKey("default_path")
+        val dualLeftPath = stringPreferencesKey("dual_left_path")
+        val dualRightPath = stringPreferencesKey("dual_right_path")
+        val swipeLeftPath = stringPreferencesKey("swipe_left_path")
+        val swipeRightPath = stringPreferencesKey("swipe_right_path")
         val roots = stringSetPreferencesKey("roots")
         val bookmarks = stringSetPreferencesKey("bookmarks")
         val fileFavorites = stringSetPreferencesKey("file_favorites")
@@ -79,8 +85,14 @@ class SettingsRepository(private val context: Context) {
             sortAscending = prefs[Keys.sortAscending] ?: true,
             highlightLastVisited = prefs[Keys.highlightLastVisited] ?: false,
             keepSearchOnEnter = prefs[Keys.keepSearchOnEnter] ?: false,
-            dualPane = prefs[Keys.dualPane] ?: false,
-            dualPaneSplit = prefs[Keys.dualPaneSplit]?.toFloatOrNull()?.coerceIn(0.25f, 0.75f) ?: 0.5f
+            paneMode = runCatching { PaneMode.valueOf(prefs[Keys.paneMode].orEmpty()) }.getOrNull()
+                ?: if (prefs[Keys.dualPane] == true) PaneMode.DUAL else PaneMode.DEFAULT,
+            dualPaneSplit = prefs[Keys.dualPaneSplit]?.toFloatOrNull()?.coerceIn(0.25f, 0.75f) ?: 0.5f,
+            defaultPath = decodePath(prefs[Keys.defaultPath]),
+            dualLeftPath = decodePath(prefs[Keys.dualLeftPath]),
+            dualRightPath = decodePath(prefs[Keys.dualRightPath]),
+            swipeLeftPath = decodePath(prefs[Keys.swipeLeftPath]),
+            swipeRightPath = decodePath(prefs[Keys.swipeRightPath])
         )
     }
 
@@ -124,7 +136,13 @@ class SettingsRepository(private val context: Context) {
         prefs[Keys.highlightLastVisited] = settings.highlightLastVisited
         prefs[Keys.keepSearchOnEnter] = settings.keepSearchOnEnter
         prefs[Keys.dualPane] = settings.dualPane
+        prefs[Keys.paneMode] = settings.paneMode.name
         prefs[Keys.dualPaneSplit] = settings.dualPaneSplit.toString()
+        prefs[Keys.defaultPath] = encodePath(settings.defaultPath)
+        prefs[Keys.dualLeftPath] = encodePath(settings.dualLeftPath)
+        prefs[Keys.dualRightPath] = encodePath(settings.dualRightPath)
+        prefs[Keys.swipeLeftPath] = encodePath(settings.swipeLeftPath)
+        prefs[Keys.swipeRightPath] = encodePath(settings.swipeRightPath)
     }
 
     suspend fun addRoot(location: RootLocation) = context.dataStore.edit { prefs ->
@@ -154,6 +172,8 @@ class SettingsRepository(private val context: Context) {
     private inline fun <reified T : Enum<T>> enumValue(value: String?, default: T): T =
         value?.let { runCatching { enumValueOf<T>(it) }.getOrNull() } ?: default
 
+    private fun encodePath(path: List<RootLocation>) = path.joinToString("\u001E") { encodeLocation(it) }
+    private fun decodePath(encoded: String?): List<RootLocation> = encoded?.split('\u001E')?.mapNotNull(::decodeLocation).orEmpty()
     private fun encodeLocation(location: RootLocation) = "${location.uri}\u001F${location.label.replace("\u001F", " ")}" 
     private fun decodeLocation(encoded: String): RootLocation? {
         val split = encoded.split("\u001F", limit = 2)
