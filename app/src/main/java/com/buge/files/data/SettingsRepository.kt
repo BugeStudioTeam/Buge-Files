@@ -48,7 +48,10 @@ class SettingsRepository(private val context: Context) {
         val paneMode = stringPreferencesKey("pane_mode")
         val dualPaneSplit = stringPreferencesKey("dual_pane_split")
         val defaultPath = stringPreferencesKey("default_path")
-        val defaultPaneSecondary = booleanPreferencesKey("default_pane_secondary")
+        val dualLeftPath = stringPreferencesKey("dual_left_path")
+        val dualRightPath = stringPreferencesKey("dual_right_path")
+        val swipeLeftPath = stringPreferencesKey("swipe_left_path")
+        val swipeRightPath = stringPreferencesKey("swipe_right_path")
         val roots = stringSetPreferencesKey("roots")
         val bookmarks = stringSetPreferencesKey("bookmarks")
         val fileFavorites = stringSetPreferencesKey("file_favorites")
@@ -86,7 +89,10 @@ class SettingsRepository(private val context: Context) {
                 ?: if (prefs[Keys.dualPane] == true) PaneMode.DUAL else PaneMode.DEFAULT,
             dualPaneSplit = prefs[Keys.dualPaneSplit]?.toFloatOrNull()?.coerceIn(0.25f, 0.75f) ?: 0.5f,
             defaultPath = decodePath(prefs[Keys.defaultPath]),
-            defaultPaneSecondary = prefs[Keys.defaultPaneSecondary] ?: false
+            dualLeftPath = decodePath(prefs[Keys.dualLeftPath]),
+            dualRightPath = decodePath(prefs[Keys.dualRightPath]),
+            swipeLeftPath = decodePath(prefs[Keys.swipeLeftPath]),
+            swipeRightPath = decodePath(prefs[Keys.swipeRightPath])
         )
     }
 
@@ -133,7 +139,10 @@ class SettingsRepository(private val context: Context) {
         prefs[Keys.paneMode] = settings.paneMode.name
         prefs[Keys.dualPaneSplit] = settings.dualPaneSplit.toString()
         prefs[Keys.defaultPath] = encodePath(settings.defaultPath)
-        prefs[Keys.defaultPaneSecondary] = settings.defaultPaneSecondary
+        prefs[Keys.dualLeftPath] = encodePath(settings.dualLeftPath)
+        prefs[Keys.dualRightPath] = encodePath(settings.dualRightPath)
+        prefs[Keys.swipeLeftPath] = encodePath(settings.swipeLeftPath)
+        prefs[Keys.swipeRightPath] = encodePath(settings.swipeRightPath)
     }
 
     suspend fun addRoot(location: RootLocation) = context.dataStore.edit { prefs ->
