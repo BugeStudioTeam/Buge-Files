@@ -72,6 +72,8 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -109,6 +111,7 @@ import androidx.compose.material.icons.outlined.FileOpen
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
@@ -287,6 +290,11 @@ fun BugeApp(
     val storage by viewModel.storage.collectAsStateWithLifecycle()
     val tasks by viewModel.tasks.collectAsStateWithLifecycle()
     val language = settings.language.resolved()
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp.dp
+    val wide = screenWidthDp >= 600.dp
+    val dualPaneAllowed = screenWidthDp >= 360.dp
+    val dualPaneActive = settings.dualPane && dualPaneAllowed
+    val activeSecondary = dualPaneActive && viewModel.secondaryActive
     val snackbars = remember { SnackbarHostState() }
     val clipboardManager = LocalClipboardManager.current
     var showRootMenu by remember { mutableStateOf(false) }
@@ -305,7 +313,7 @@ fun BugeApp(
     var openAsTarget by remember { mutableStateOf<FileEntry?>(null) }
     var openAsMime by remember { mutableStateOf<String?>(null) }
     var deleteRequest by remember { mutableStateOf<List<FileEntry>?>(null) }
-    val selected = viewModel.selectedEntries()
+    val selected = if (activeSecondary) viewModel.secondarySelectedEntries() else viewModel.selectedEntries()
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     var lastExitBackPress by remember { mutableLongStateOf(0L) }
@@ -332,8 +340,8 @@ fun BugeApp(
             viewModel.destination != AppDestination.BROWSE -> viewModel.selectDestination(AppDestination.BROWSE)
             viewModel.isInsideArchive() -> viewModel.leaveArchive()
             viewModel.secondarySelection.isNotEmpty() -> viewModel.clearSecondarySelection()
-            viewModel.navigationPath.size > 1 && !(settings.dualPane && viewModel.secondaryActive) -> viewModel.navigateUp()
-            settings.dualPane && viewModel.secondaryActive && viewModel.secondaryPath.size > 1 -> viewModel.navigateSecondaryUp()
+            viewModel.navigationPath.size > 1 && !(dualPaneActive && viewModel.secondaryActive) -> viewModel.navigateUp()
+            dualPaneActive && viewModel.secondaryActive && viewModel.secondaryPath.size > 1 -> viewModel.navigateSecondaryUp()
             viewModel.secondaryActive -> viewModel.setActivePane(false)
             viewModel.navigationPath.size > 1 -> viewModel.navigateUp()
             viewModel.hasReturnDestination() -> viewModel.leaveBrowseToPrevious()
@@ -348,11 +356,6 @@ fun BugeApp(
             }
         }
     }
-
-    val screenWidthDp = LocalConfiguration.current.screenWidthDp.dp
-    val wide = screenWidthDp >= 600.dp
-    val dualPaneAllowed = screenWidthDp >= 360.dp
-    val dualPaneActive = settings.dualPane && dualPaneAllowed
 
     BugeTheme(settings) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -373,7 +376,7 @@ fun BugeApp(
                             language = language,
                             root = if (dualPaneActive && viewModel.secondaryActive) secondaryRoot else currentRoot,
                             roots = roots,
-                            selectionCount = viewModel.selection.size,
+                            selectionCount = if (activeSecondary) viewModel.secondarySelection.size else viewModel.selection.size,
                             titleText = when (viewModel.destination) {
                                 AppDestination.BROWSE -> if (dualPaneActive && viewModel.secondaryActive) {
                                     if (viewModel.secondaryPath.size > 1) viewModel.secondaryPath.lastOrNull()?.label.orEmpty() else ""
@@ -407,19 +410,21 @@ fun BugeApp(
                                 }
                             },
                             onChangeView = { viewModel.setViewMode(if (settings.viewMode == ViewMode.LIST) ViewMode.GRID else ViewMode.LIST) },
-                            onClearSelection = viewModel::clearSelection,
-                            onSelectAll = viewModel::selectAll,
+                            onClearSelection = { if (activeSecondary) viewModel.clearSecondarySelection() else viewModel.clearSelection() },
+                            onSelectAll = { if (activeSecondary) viewModel.selectAllSecondary() else viewModel.selectAll() },
                             onCopy = {
                                 when {
-                                    viewModel.secondarySelection.isNotEmpty() -> viewModel.copySecondaryToPrimary(ClipboardMode.COPY)
-                                    settings.dualPane && dualPaneAllowed -> viewModel.copySelectedToSecondary(ClipboardMode.COPY)
+                                    settings.paneMode == PaneMode.SWIPE -> if (activeSecondary) viewModel.copySecondarySelected(ClipboardMode.COPY) else viewModel.copySelected(ClipboardMode.COPY)
+                                    activeSecondary -> viewModel.copySecondaryToPrimary(ClipboardMode.COPY)
+                                    dualPaneActive -> viewModel.copySelectedToSecondary(ClipboardMode.COPY)
                                     else -> viewModel.copySelected(ClipboardMode.COPY)
                                 }
                             },
                             onCut = {
                                 when {
-                                    viewModel.secondarySelection.isNotEmpty() -> viewModel.copySecondaryToPrimary(ClipboardMode.MOVE)
-                                    settings.dualPane && dualPaneAllowed -> viewModel.copySelectedToSecondary(ClipboardMode.MOVE)
+                                    settings.paneMode == PaneMode.SWIPE -> if (activeSecondary) viewModel.copySecondarySelected(ClipboardMode.MOVE) else viewModel.copySelected(ClipboardMode.MOVE)
+                                    activeSecondary -> viewModel.copySecondaryToPrimary(ClipboardMode.MOVE)
+                                    dualPaneActive -> viewModel.copySelectedToSecondary(ClipboardMode.MOVE)
                                     else -> viewModel.copySelected(ClipboardMode.MOVE)
                                 }
                             },
@@ -428,25 +433,28 @@ fun BugeApp(
                             },
                             onCompress = { showCompress = true },
                             onShare = { onShareFiles(selected) },
-                            onDelete = { deleteRequest = viewModel.selectedEntries() },
+                            onDelete = { deleteRequest = selected },
                             canFavorite = selected.any { !it.isDirectory },
                             onFavorite = { selected.filterNot { it.isDirectory }.forEach(viewModel::toggleFileFavorite) },
                             canExtract = selected.any { it.isZipContainer() },
-                            onExtract = viewModel::extractSelected,
+                            onExtract = { viewModel.extractSelected(selected) },
                             canOpenWith = selected.size == 1,
                             onOpenWith = { selected.singleOrNull()?.let(onOpenWith) },
                             onOpenAs = { openAsTarget = selected.singleOrNull(); openAsMime = null },
                             rootMenuExpanded = showRootMenu,
                             onAddLocation = onRequestFolder,
                             onAddSmb = { showRootMenu = false; viewModel.showSmbDialog() },
-                            onRemoveRoot = viewModel::removeRoot
+                            onRemoveRoot = viewModel::removeRoot,
+                            onSetDefaultPage = {
+                                viewModel.setCurrentAsDefaultPage()
+                            }
                         )
                     },
                     bottomBar = {
                         if (!wide) BugeNavigationBar(viewModel.destination, language, settings.showRecents, viewModel::selectDestination, Modifier.zIndex(2f))
                     },
                     floatingActionButton = {
-                        if (viewModel.destination == AppDestination.BROWSE && currentRoot != null && !viewModel.isSearching) {
+                        if (viewModel.destination == AppDestination.BROWSE && currentRoot != null && !viewModel.isSearching && !activeSecondary) {
                             AnimatedVisibility(
                                 visible = createFabVisible,
                                 enter = slideInVertically(animationSpec = tween(180), initialOffsetY = { it }),
@@ -494,101 +502,10 @@ fun BugeApp(
                                         viewModel.mirrorSecondaryToPrimary()
                                     }
                                 }
-                                if (dualPaneActive) {
-                                    val split = 0.5f
-                                    Row(Modifier.fillMaxSize().padding(padding)) {
-                                        Box(Modifier.weight(split).fillMaxHeight()) {
-                                            BrowseScreen(
-                                                viewModel = viewModel,
-                                                modifier = Modifier.fillMaxSize(),
-                                                language = language,
-                                                root = currentRoot,
-                                                directStorageAvailable = directStorageAvailable,
-                                                path = viewModel.navigationPath,
-                                                entries = if (viewModel.searchQuery.isBlank()) entries else searchResults,
-                                                searchActive = viewModel.isSearching && viewModel.searchQuery.isNotBlank(),
-                                                searchPath = searchPath,
-                                                isLoading = viewModel.isLoading,
-                                                viewMode = settings.viewMode,
-                                                compact = settings.compactMode || dualPaneActive,
-                                                showThumbnails = settings.showThumbnails,
-                                                activeTask = activeTask,
-                                                taskCount = tasks.size,
-                                                selection = viewModel.selection,
-                                                onSelectionChange = viewModel::updateSelection,
-                                                isBookmarked = viewModel.navigationPath.lastOrNull()?.let(viewModel::isBookmarked) ?: false,
-                                                collapseOnSearch = !settings.keepSearchOnEnter,
-                                                onRequestFolder = onRequestFolder,
-                                                onRequestDirectStorage = onRequestDirectStorage,
-                                                selectionActive = viewModel.selection.isNotEmpty(),
-                                                onOpenDirectory = viewModel::openDirectory,
-                                                onOpenFile = { if (pickOnly) onOpenFile(it) else viewModel.openEntry(it, onOpenFile) },
-                                                onToggleSelection = viewModel::toggleSelection,
-                                                isSelected = viewModel::isSelected,
-                                                onInfo = viewModel::showInfo,
-                                                onToggleBookmark = { viewModel.navigationPath.lastOrNull()?.let(viewModel::toggleBookmark) },
-                                                onPaste = viewModel::paste,
-                                                onNavigate = viewModel::navigateTo,
-                                                saveIncoming = saveIncoming,
-                                                incomingCount = incomingUris.size,
-                                                onSaveIncoming = onSaveIncoming,
-                                                onFabVisibilityChange = { createFabVisible = it },
-                                                highlightLastVisited = settings.highlightLastVisited,
-                                                lastLeftUri = viewModel.lastLeftUri,
-                                                secondary = false,
-                                                paneActive = !viewModel.secondaryActive,
-                                                onPaneActivate = { viewModel.setActivePane(false) }
-                                            )
-                                        }
-                                        Box(Modifier.width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant))
-                                        Box(Modifier.weight(split).fillMaxHeight()) {
-                                            BrowseScreen(
-                                                viewModel = viewModel,
-                                                modifier = Modifier.fillMaxSize(),
-                                                language = language,
-                                                root = secondaryRoot,
-                                                directStorageAvailable = directStorageAvailable,
-                                                path = viewModel.secondaryPath,
-                                                entries = secondaryEntries,
-                                                searchActive = false,
-                                                searchPath = null,
-                                                isLoading = viewModel.secondaryLoading,
-                                                viewMode = settings.viewMode,
-                                                compact = settings.compactMode || dualPaneActive,
-                                                showThumbnails = settings.showThumbnails,
-                                                activeTask = null,
-                                                taskCount = 0,
-                                                selection = viewModel.secondarySelection,
-                                                onSelectionChange = viewModel::updateSecondarySelection,
-                                                isBookmarked = viewModel.secondaryPath.lastOrNull()?.let(viewModel::isBookmarked) ?: false,
-                                                collapseOnSearch = !settings.keepSearchOnEnter,
-                                                onRequestFolder = onRequestFolder,
-                                                onRequestDirectStorage = onRequestDirectStorage,
-                                                selectionActive = viewModel.secondarySelection.isNotEmpty(),
-                                                onOpenDirectory = viewModel::openSecondaryDirectory,
-                                                onOpenFile = { if (pickOnly) onOpenFile(it) else viewModel.openEntry(it, onOpenFile) },
-                                                onToggleSelection = viewModel::toggleSecondarySelection,
-                                                isSelected = { it.uri in viewModel.secondarySelection },
-                                                onInfo = viewModel::showInfo,
-                                                onToggleBookmark = { viewModel.secondaryPath.lastOrNull()?.let(viewModel::toggleBookmark) },
-                                                onPaste = viewModel::paste,
-                                                onNavigate = viewModel::navigateSecondaryTo,
-                                                saveIncoming = false,
-                                                incomingCount = 0,
-                                                onSaveIncoming = { _, _ -> },
-                                                onFabVisibilityChange = { },
-                                                highlightLastVisited = false,
-                                                lastLeftUri = null,
-                                                secondary = true,
-                                                paneActive = viewModel.secondaryActive,
-                                                onPaneActivate = { viewModel.setActivePane(true) }
-                                            )
-                                        }
-                                    }
-                                } else {
+                                val primaryPane: @Composable (Modifier) -> Unit = { paneModifier ->
                                     BrowseScreen(
                                         viewModel = viewModel,
-                                        modifier = Modifier.padding(padding),
+                                        modifier = paneModifier,
                                         language = language,
                                         root = currentRoot,
                                         directStorageAvailable = directStorageAvailable,
@@ -598,7 +515,7 @@ fun BugeApp(
                                         searchPath = searchPath,
                                         isLoading = viewModel.isLoading,
                                         viewMode = settings.viewMode,
-                                        compact = settings.compactMode,
+                                        compact = settings.compactMode || dualPaneActive,
                                         showThumbnails = settings.showThumbnails,
                                         activeTask = activeTask,
                                         taskCount = tasks.size,
@@ -622,8 +539,78 @@ fun BugeApp(
                                         onSaveIncoming = onSaveIncoming,
                                         onFabVisibilityChange = { createFabVisible = it },
                                         highlightLastVisited = settings.highlightLastVisited,
-                                        lastLeftUri = viewModel.lastLeftUri
+                                        lastLeftUri = viewModel.lastLeftUri,
+                                        secondary = false,
+                                        paneActive = !activeSecondary,
+                                        onPaneActivate = { viewModel.setActivePane(false) }
                                     )
+                                }
+                                val secondaryPane: @Composable (Modifier) -> Unit = { paneModifier ->
+                                    BrowseScreen(
+                                        viewModel = viewModel,
+                                        modifier = paneModifier,
+                                        language = language,
+                                        root = secondaryRoot,
+                                        directStorageAvailable = directStorageAvailable,
+                                        path = viewModel.secondaryPath,
+                                        entries = secondaryEntries,
+                                        searchActive = false,
+                                        searchPath = null,
+                                        isLoading = viewModel.secondaryLoading,
+                                        viewMode = settings.viewMode,
+                                        compact = settings.compactMode || dualPaneActive,
+                                        showThumbnails = settings.showThumbnails,
+                                        activeTask = activeTask,
+                                        taskCount = tasks.size,
+                                        selection = viewModel.secondarySelection,
+                                        onSelectionChange = viewModel::updateSecondarySelection,
+                                        isBookmarked = viewModel.secondaryPath.lastOrNull()?.let(viewModel::isBookmarked) ?: false,
+                                        collapseOnSearch = !settings.keepSearchOnEnter,
+                                        onRequestFolder = onRequestFolder,
+                                        onRequestDirectStorage = onRequestDirectStorage,
+                                        selectionActive = viewModel.secondarySelection.isNotEmpty(),
+                                        onOpenDirectory = viewModel::openSecondaryDirectory,
+                                        onOpenFile = { if (pickOnly) onOpenFile(it) else viewModel.openEntry(it, onOpenFile) },
+                                        onToggleSelection = viewModel::toggleSecondarySelection,
+                                        isSelected = { it.uri in viewModel.secondarySelection },
+                                        onInfo = viewModel::showInfo,
+                                        onToggleBookmark = { viewModel.secondaryPath.lastOrNull()?.let(viewModel::toggleBookmark) },
+                                        onPaste = viewModel::paste,
+                                        onNavigate = viewModel::navigateSecondaryTo,
+                                        saveIncoming = false,
+                                        incomingCount = 0,
+                                        onSaveIncoming = { _, _ -> },
+                                        onFabVisibilityChange = { },
+                                        highlightLastVisited = false,
+                                        lastLeftUri = null,
+                                        secondary = true,
+                                        paneActive = activeSecondary,
+                                        onPaneActivate = { viewModel.setActivePane(true) }
+                                    )
+                                }
+                                if (dualPaneActive) {
+                                    if (settings.paneMode == PaneMode.SWIPE) {
+                                        val pagerState = rememberPagerState(initialPage = if (viewModel.secondaryActive) 1 else 0, pageCount = { 2 })
+                                        LaunchedEffect(pagerState.currentPage) {
+                                            viewModel.setActivePane(pagerState.currentPage == 1)
+                                        }
+                                        LaunchedEffect(viewModel.secondaryActive) {
+                                            val target = if (viewModel.secondaryActive) 1 else 0
+                                            if (pagerState.currentPage != target) pagerState.animateScrollToPage(target)
+                                        }
+                                        HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize().padding(padding)) { page ->
+                                            if (page == 0) primaryPane(Modifier.fillMaxSize()) else secondaryPane(Modifier.fillMaxSize())
+                                        }
+                                    } else {
+                                        val split = 0.5f
+                                        Row(Modifier.fillMaxSize().padding(padding)) {
+                                            Box(Modifier.weight(split).fillMaxHeight()) { primaryPane(Modifier.fillMaxSize()) }
+                                            Box(Modifier.width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant))
+                                            Box(Modifier.weight(split).fillMaxHeight()) { secondaryPane(Modifier.fillMaxSize()) }
+                                        }
+                                    }
+                                } else {
+                                    primaryPane(Modifier.padding(padding))
                                 }
                             }
                             AppDestination.RECENTS -> RecentsScreen(
@@ -696,7 +683,7 @@ fun BugeApp(
             CompressArchiveDialog(
                 language = language,
                 onDismiss = { showCompress = false },
-                onConfirm = { name, options -> viewModel.compressSelected(name, options); showCompress = false }
+                onConfirm = { name, options -> viewModel.compressSelected(name, options, selected); showCompress = false }
             )
         }
         if (showCreateFolder) {
@@ -908,7 +895,8 @@ private fun BugeTopBar(
     canFavorite: Boolean, onFavorite: () -> Unit,
     canExtract: Boolean, onExtract: () -> Unit,
     canOpenWith: Boolean, onOpenWith: () -> Unit, onOpenAs: () -> Unit,
-    rootMenuExpanded: Boolean, onAddLocation: () -> Unit, onAddSmb: () -> Unit, onRemoveRoot: (RootLocation) -> Unit
+    rootMenuExpanded: Boolean, onAddLocation: () -> Unit, onAddSmb: () -> Unit, onRemoveRoot: (RootLocation) -> Unit,
+    onSetDefaultPage: () -> Unit
 ) {
     val title = when { selectionCount > 0 -> "$selectionCount ${language.t("items")}"; else -> titleText }
     var selectionMenu by remember { mutableStateOf(false) }
@@ -974,6 +962,7 @@ private fun BugeTopBar(
                             DropdownMenuItem(text = { Text(language.t("filter")) }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Sort, null) }, onClick = { overflowMenu = false; onShowActions() })
                             DropdownMenuItem(text = { Text(language.t("refresh")) }, leadingIcon = { Icon(Icons.Outlined.Refresh, null) }, onClick = { overflowMenu = false; onRefresh() })
                             DropdownMenuItem(text = { Text(language.t("copy_path")) }, leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) }, onClick = { overflowMenu = false; onCopyPath() })
+                            DropdownMenuItem(text = { Text(language.t("set_as_default_page")) }, leadingIcon = { Icon(Icons.Outlined.Home, null) }, onClick = { overflowMenu = false; onSetDefaultPage() })
                         }
                     }
                 }
@@ -2123,6 +2112,7 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
     var installMethodDialog by remember { mutableStateOf(false) }
     var installerDeclarationDialog by remember { mutableStateOf(false) }
     var fabStyleDialog by remember { mutableStateOf(false) }
+    var paneModeDialog by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
     val showAppearance = true
     val showAdvanced = true
@@ -2231,7 +2221,14 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
                     )
                     SettingSwitch(language.t("highlight_last_visited"), settings.highlightLastVisited, 5, 8, icon = Icons.Outlined.Visibility, supportingText = language.t("highlight_last_visited_summary")) { onSettingsChange(settings.copy(highlightLastVisited = it)) }
                     SettingSwitch(language.t("keep_search_on_enter"), settings.keepSearchOnEnter, 6, 8, icon = Icons.Outlined.Search, supportingText = language.t("keep_search_on_enter_summary")) { onSettingsChange(settings.copy(keepSearchOnEnter = it)) }
-                    SettingSwitch(language.t("dual_pane"), settings.dualPane, 7, 8, icon = Icons.AutoMirrored.Outlined.CompareArrows, supportingText = language.t("dual_pane_summary")) { onSettingsChange(settings.copy(dualPane = it)) }
+                    SettingsActionCard(
+                        title = language.t("view"),
+                        summary = paneModeLabel(language, settings.paneMode),
+                        icon = Icons.AutoMirrored.Outlined.CompareArrows,
+                        index = 7,
+                        count = 8,
+                        onClick = { paneModeDialog = true }
+                    )
                 }
             }
             }
@@ -2369,6 +2366,15 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
             )
         }
 
+        if (paneModeDialog) {
+            PaneModeDialog(
+                language = language,
+                selected = settings.paneMode,
+                onSelect = { mode -> onSettingsChange(settings.copy(paneMode = mode)) },
+                onDismiss = { paneModeDialog = false }
+            )
+        }
+
         if (showAboutDialog) {
             AboutDialog(language = language, onDismiss = { showAboutDialog = false })
         }
@@ -2485,6 +2491,32 @@ private fun FabStyleDialog(language: AppLanguage, selected: FabStyle, onSelect: 
                         label = fabStyleLabel(language, style),
                         selected = selected == style,
                         onSelect = { onSelect(style) }
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(language.t("done")) } }
+    )
+}
+
+private fun paneModeLabel(language: AppLanguage, mode: PaneMode): String = when (mode) {
+    PaneMode.DEFAULT -> language.t("pane_default")
+    PaneMode.DUAL -> language.t("dual_pane")
+    PaneMode.SWIPE -> language.t("swipe_dual_pane")
+}
+
+@Composable
+private fun PaneModeDialog(language: AppLanguage, selected: PaneMode, onSelect: (PaneMode) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(language.t("view")) },
+        text = {
+            Column {
+                PaneMode.entries.forEach { mode ->
+                    AppearanceOptionRow(
+                        label = paneModeLabel(language, mode),
+                        selected = selected == mode,
+                        onSelect = { onSelect(mode) }
                     )
                 }
             }
