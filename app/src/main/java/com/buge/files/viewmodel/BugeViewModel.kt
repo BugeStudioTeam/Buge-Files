@@ -73,6 +73,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
     private var loadingJob: Job? = null
     @Volatile private var searchGeneration = 0
     private var startupApplied = false
+    private var startupRootUri: Uri? = null
     private var lastRootCommand: String? = "su"
     private val browseScrollPositions = mutableMapOf<String, BrowseScrollPosition>()
     private val archiveStack = ArrayDeque<ArchiveReturn>()
@@ -434,7 +435,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         when {
             preferDirect && direct != null -> selectRoot(direct)
             current == null && locations.isNotEmpty() -> selectRoot(locations.first())
-            current != null && locations.none { it.uri == current.uri } -> {
+            current != null && locations.none { it.uri == current.uri } && current.uri != startupRootUri -> {
                 flushArchives()
                 _currentRoot.value = locations.firstOrNull()
                 navigationPath = locations.firstOrNull()?.let { listOf(it) }.orEmpty()
@@ -467,6 +468,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         } else {
+            startupRootUri = root.uri
             _currentRoot.value = root
             navigationPath = path
             selection = emptySet()
@@ -498,6 +500,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectRoot(location: RootLocation, reportFailure: Boolean = false) {
+        startupRootUri = null
         returnDestination = null
         lastLeftUri = null
         navigationDirection = NavigationDirection.FORWARD
