@@ -148,7 +148,10 @@ data class AppSettings(
     val paneMode: PaneMode = PaneMode.DEFAULT,
     val dualPaneSplit: Float = 0.5f,
     val defaultPath: List<RootLocation> = emptyList(),
-    val defaultPaneSecondary: Boolean = false
+    val dualLeftPath: List<RootLocation> = emptyList(),
+    val dualRightPath: List<RootLocation> = emptyList(),
+    val swipeLeftPath: List<RootLocation> = emptyList(),
+    val swipeRightPath: List<RootLocation> = emptyList()
 ) {
     val dualPane: Boolean get() = paneMode != PaneMode.DEFAULT
     val swipePane: Boolean get() = paneMode == PaneMode.SWIPE
