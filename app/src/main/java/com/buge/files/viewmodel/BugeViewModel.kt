@@ -450,40 +450,61 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         return root.takeIf { accessible }?.let { RootLocation(Uri.fromFile(it), "Internal storage") }
     }
     private fun applyStartupPath(settings: AppSettings) {
-        val path = settings.defaultPath
-        if (path.isEmpty()) return
-        val root = path.first()
-        destination = AppDestination.BROWSE
-        if (settings.dualPane && settings.defaultPaneSecondary) {
-            _secondaryRoot.value = root
-            secondaryPath = path
-            secondarySelection = emptySet()
-            secondaryActive = true
-            refreshSecondary()
-            if (_currentRoot.value == null) {
-                _roots.value.firstOrNull()?.let { fallback ->
-                    _currentRoot.value = fallback
-                    navigationPath = listOf(fallback)
-                    refresh()
-                }
+        when (settings.paneMode) {
+            PaneMode.DEFAULT -> {
+                if (settings.defaultPath.isNotEmpty()) applyPrimaryPath(settings.defaultPath)
             }
-        } else {
-            startupRootUri = root.uri
-            _currentRoot.value = root
-            navigationPath = path
-            selection = emptySet()
-            searchQuery = ""
-            isSearching = false
-            refresh()
+            PaneMode.DUAL -> applyPanePaths(settings.dualLeftPath, settings.dualRightPath)
+            PaneMode.SWIPE -> applyPanePaths(settings.swipeLeftPath, settings.swipeRightPath)
         }
     }
 
+    private fun applyPrimaryPath(path: List<RootLocation>) {
+        if (path.isEmpty()) return
+        val root = path.first()
+        destination = AppDestination.BROWSE
+        startupRootUri = root.uri
+        _currentRoot.value = root
+        navigationPath = path
+        selection = emptySet()
+        searchQuery = ""
+        isSearching = false
+        refresh()
+    }
+
+    private fun applyPanePaths(leftPath: List<RootLocation>, rightPath: List<RootLocation>) {
+        destination = AppDestination.BROWSE
+        val left = leftPath.ifEmpty {
+            navigationPath.ifEmpty {
+                (_currentRoot.value?.let { listOf(it) } ?: _roots.value.firstOrNull()?.let { listOf(it) }).orEmpty()
+            }
+        }
+        if (left.isNotEmpty()) applyPrimaryPath(left)
+        val right = rightPath.ifEmpty {
+            (_roots.value.firstOrNull() ?: _currentRoot.value)?.let { listOf(it) }.orEmpty()
+        }
+        if (right.isNotEmpty()) {
+            val root = right.first()
+            _secondaryRoot.value = root
+            secondaryPath = right
+            secondarySelection = emptySet()
+            refreshSecondary()
+        }
+        secondaryActive = false
+    }
+
     fun setCurrentAsDefaultPage() {
-        val useSecondary = _settings.value.dualPane && secondaryActive && secondaryPath.isNotEmpty()
+        val settings = _settings.value
+        val useSecondary = settings.paneMode != PaneMode.DEFAULT && secondaryActive && secondaryPath.isNotEmpty()
         val path = if (useSecondary) secondaryPath else navigationPath
         if (path.isEmpty()) return
-        updateSettings(_settings.value.copy(defaultPath = path, defaultPaneSecondary = useSecondary))
-        showMessage(_settings.value.language.resolved().t("default_page_set"))
+        val updated = when (settings.paneMode) {
+            PaneMode.DEFAULT -> settings.copy(defaultPath = path)
+            PaneMode.DUAL -> if (useSecondary) settings.copy(dualRightPath = path) else settings.copy(dualLeftPath = path)
+            PaneMode.SWIPE -> if (useSecondary) settings.copy(swipeRightPath = path) else settings.copy(swipeLeftPath = path)
+        }
+        updateSettings(updated)
+        showMessage(settings.language.resolved().t("default_page_set"))
     }
 
     fun secondarySelectedEntries(): List<FileEntry> = _secondaryEntries.value.filter { it.uri in secondarySelection }
