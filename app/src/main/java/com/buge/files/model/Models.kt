@@ -15,6 +15,7 @@ enum class ClipboardMode { COPY, MOVE }
 enum class ThemePreference { SYSTEM, LIGHT, DARK }
 enum class ColorSource { DYNAMIC, INDIGO, OCEAN, FOREST, SUNSET, ORCHID }
 enum class TaskType { COPY, MOVE, COMPRESS, EXTRACT }
+enum class PaneMode { DEFAULT, DUAL, SWIPE }
 enum class TaskState { PENDING, RUNNING, COMPLETED, FAILED }
 enum class ArchiveFormat(val extension: String, val sevenZipType: String) {
     SEVEN_ZIP("7z", "7z"),
@@ -144,9 +145,14 @@ data class AppSettings(
     val sortAscending: Boolean = true,
     val highlightLastVisited: Boolean = false,
     val keepSearchOnEnter: Boolean = false,
-    val dualPane: Boolean = false,
-    val dualPaneSplit: Float = 0.5f
-)
+    val paneMode: PaneMode = PaneMode.DEFAULT,
+    val dualPaneSplit: Float = 0.5f,
+    val defaultPath: List<RootLocation> = emptyList(),
+    val defaultPaneSecondary: Boolean = false
+) {
+    val dualPane: Boolean get() = paneMode != PaneMode.DEFAULT
+    val swipePane: Boolean get() = paneMode == PaneMode.SWIPE
+}
 
 @Immutable
 data class RootLocation(val uri: Uri, val label: String)
