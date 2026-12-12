@@ -72,6 +72,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
     private val settingsRepository = SettingsRepository(application)
     private var loadingJob: Job? = null
     @Volatile private var searchGeneration = 0
+    private var startupApplied = false
     private var lastRootCommand: String? = "su"
     private val browseScrollPositions = mutableMapOf<String, BrowseScrollPosition>()
     private val archiveStack = ArrayDeque<ArchiveReturn>()
@@ -253,6 +254,10 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
                     if (destination == AppDestination.RECENTS) destination = AppDestination.BROWSE
                 }
                 updateVisibleRoots()
+                if (!startupApplied) {
+                    startupApplied = true
+                    applyStartupPath(newSettings)
+                }
                 refresh()
             }
         }
@@ -443,6 +448,55 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         val accessible = (root.exists() && root.isDirectory) || _directStorageAvailable.value || shizukuReady()
         return root.takeIf { accessible }?.let { RootLocation(Uri.fromFile(it), "Internal storage") }
     }
+    private fun applyStartupPath(settings: AppSettings) {
+        val path = settings.defaultPath
+        if (path.isEmpty()) return
+        val root = path.first()
+        destination = AppDestination.BROWSE
+        if (settings.dualPane && settings.defaultPaneSecondary) {
+            _secondaryRoot.value = root
+            secondaryPath = path
+            secondarySelection = emptySet()
+            secondaryActive = true
+            refreshSecondary()
+            if (_currentRoot.value == null) {
+                _roots.value.firstOrNull()?.let { fallback ->
+                    _currentRoot.value = fallback
+                    navigationPath = listOf(fallback)
+                    refresh()
+                }
+            }
+        } else {
+            _currentRoot.value = root
+            navigationPath = path
+            selection = emptySet()
+            searchQuery = ""
+            isSearching = false
+            refresh()
+        }
+    }
+
+    fun setCurrentAsDefaultPage() {
+        val useSecondary = _settings.value.dualPane && secondaryActive && secondaryPath.isNotEmpty()
+        val path = if (useSecondary) secondaryPath else navigationPath
+        if (path.isEmpty()) return
+        updateSettings(_settings.value.copy(defaultPath = path, defaultPaneSecondary = useSecondary))
+        showMessage(_settings.value.language.resolved().t("default_page_set"))
+    }
+
+    fun secondarySelectedEntries(): List<FileEntry> = _secondaryEntries.value.filter { it.uri in secondarySelection }
+
+    fun selectAllSecondary() {
+        secondarySelection = _secondaryEntries.value.map { it.uri }.toSet()
+    }
+
+    fun copySecondarySelected(mode: ClipboardMode) {
+        val items = secondarySelectedEntries()
+        if (items.isEmpty()) return
+        enqueueTask(if (mode == ClipboardMode.MOVE) TaskType.MOVE else TaskType.COPY, items)
+        secondarySelection = emptySet()
+    }
+
     fun selectRoot(location: RootLocation, reportFailure: Boolean = false) {
         returnDestination = null
         lastLeftUri = null
@@ -885,8 +939,8 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun extractSelected() {
-        val archives = selectedEntries().filter { it.isZipContainer() }
+    fun extractSelected(entries: List<FileEntry> = selectedEntries()) {
+        val archives = entries.filter { it.isZipContainer() }
         if (archives.isEmpty()) return
         extractTargets = archives
     }
@@ -919,10 +973,9 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         runExtractTask(placeholder, destination)
     }
 
-    fun compressSelected(archiveName: String, options: ArchiveOptions) {
-        val items = selectedEntries()
-        if (items.isEmpty()) return
-        enqueueTask(TaskType.COMPRESS, items, archiveName, options)
+    fun compressSelected(archiveName: String, options: ArchiveOptions, entries: List<FileEntry> = selectedEntries()) {
+        if (entries.isEmpty()) return
+        enqueueTask(TaskType.COMPRESS, entries, archiveName, options)
     }
 
     private fun enqueueTask(
@@ -1072,7 +1125,8 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun runTask(id: Long) {
         val task = _tasks.value.firstOrNull { it.id == id } ?: return
-        val location = navigationPath.lastOrNull() ?: return
+        val activeSecondary = _settings.value.dualPane && secondaryActive && secondaryPath.isNotEmpty()
+        val location = (if (activeSecondary) secondaryPath else navigationPath).lastOrNull() ?: return
         if (taskRunning) return
         if (task.type == TaskType.COMPRESS) {
             runCompressTask(task, location.uri)
