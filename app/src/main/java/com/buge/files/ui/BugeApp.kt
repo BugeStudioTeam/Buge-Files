@@ -2789,7 +2789,15 @@ private fun ExtractDestinationDialog(
     var deferToTaskList by remember { mutableStateOf(false) }
     var destinationInput by remember { mutableStateOf(currentDestination) }
     val resolvedDestination = remember(destinationInput, currentDestination) {
-        if (destinationInput.trim() == currentDestination.trim()) Uri.parse(currentDestination) else null
+        val text = destinationInput.trim()
+        val current = currentDestination.trim()
+        when {
+            text.isEmpty() -> null
+            text == current -> runCatching { Uri.parse(current) }.getOrNull()?.takeIf { !it.scheme.isNullOrBlank() }
+            text.startsWith("content://") || text.startsWith("file://") -> runCatching { Uri.parse(text) }.getOrNull()?.takeIf { !it.scheme.isNullOrBlank() }
+            text.startsWith("/") -> runCatching { Uri.fromFile(File(text)) }.getOrNull()
+            else -> null
+        }
     }
     AlertDialog(
         onDismissRequest = onDismiss,

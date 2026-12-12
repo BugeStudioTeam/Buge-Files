@@ -899,7 +899,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         if (archives.isEmpty()) return
         val target = destination ?: navigationPath.lastOrNull()?.uri ?: return
         if (deferToTaskList) {
-            enqueueTask(TaskType.EXTRACT, archives, destination = target, intoSubdirectory = intoSubdirectory)
+            enqueueTask(TaskType.EXTRACT, archives, intoSubdirectory = intoSubdirectory)
         } else {
             executeExtractNow(archives, target, intoSubdirectory)
         }
@@ -908,10 +908,6 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
     fun confirmExtract(intoSubdirectory: Boolean) = confirmExtract(null, intoSubdirectory)
 
     private fun executeExtractNow(archives: List<FileEntry>, destination: Uri, intoSubdirectory: Boolean) {
-        if (taskRunning) {
-            enqueueTask(TaskType.EXTRACT, archives, destination = destination, intoSubdirectory = intoSubdirectory)
-            return
-        }
         val placeholder = FileTask(
             id = -1L,
             type = TaskType.EXTRACT,
@@ -1081,7 +1077,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         if (task.type == TaskType.COMPRESS) {
             runCompressTask(task, location.uri)
         } else if (task.type == TaskType.EXTRACT) {
-            runExtractTask(task, task.destination ?: location.uri)
+            runExtractTask(task, location.uri)
         } else {
             runPasteTask(task, location.uri)
         }
