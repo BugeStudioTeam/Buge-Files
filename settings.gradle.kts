@@ -22,3 +22,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "Buge Files"
 include(":app")
+include(":core")
