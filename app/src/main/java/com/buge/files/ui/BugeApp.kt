@@ -264,6 +264,7 @@ fun BugeApp(
     viewModel: BugeViewModel,
     onRequestFolder: () -> Unit,
     onRequestDirectStorage: () -> Unit,
+    onRequestLocalNetwork: ((() -> Unit) -> Unit) = { it() },
     onOpenFile: (FileEntry) -> Unit,
     onOpenWith: (FileEntry) -> Unit = onOpenFile,
     onOpenWithType: (FileEntry, String) -> Unit = { entry, _ -> onOpenFile(entry) },
@@ -517,6 +518,7 @@ fun BugeApp(
                                         viewMode = settings.viewMode,
                                         compact = settings.compactMode || settings.paneMode == PaneMode.DUAL,
                                         showThumbnails = settings.showThumbnails,
+                                        showParentItem = settings.showParentItem,
                                         activeTask = activeTask,
                                         taskCount = tasks.size,
                                         selection = viewModel.selection,
@@ -560,6 +562,7 @@ fun BugeApp(
                                         viewMode = settings.viewMode,
                                         compact = settings.compactMode || settings.paneMode == PaneMode.DUAL,
                                         showThumbnails = settings.showThumbnails,
+                                        showParentItem = settings.showParentItem,
                                         activeTask = activeTask,
                                         taskCount = tasks.size,
                                         selection = viewModel.secondarySelection,
@@ -822,8 +825,10 @@ fun BugeApp(
                 loading = viewModel.testingSmb,
                 onDismiss = viewModel::dismissSmbDialog,
                 onConnect = { host, share, user, password, domain, port ->
-                    viewModel.dismissSmbDialog()
-                    viewModel.addSmbRoot(host, share, user, password, domain, port)
+                    onRequestLocalNetwork {
+                        viewModel.dismissSmbDialog()
+                        viewModel.addSmbRoot(host, share, user, password, domain, port)
+                    }
                 }
             )
         }
@@ -1108,7 +1113,7 @@ private suspend fun AwaitPointerEventScope.awaitLongPressIgnoringConsumption(poi
 @Composable
 private fun BrowseScreen(
     viewModel: BugeViewModel, modifier: Modifier, language: AppLanguage, root: RootLocation?, directStorageAvailable: Boolean, path: List<RootLocation>, entries: List<FileEntry>,
-    searchActive: Boolean, searchPath: String?, isLoading: Boolean, viewMode: ViewMode, compact: Boolean, showThumbnails: Boolean, activeTask: FileTask?, taskCount: Int, isBookmarked: Boolean, collapseOnSearch: Boolean,
+    searchActive: Boolean, searchPath: String?, isLoading: Boolean, viewMode: ViewMode, compact: Boolean, showThumbnails: Boolean, showParentItem: Boolean, activeTask: FileTask?, taskCount: Int, isBookmarked: Boolean, collapseOnSearch: Boolean,
     selection: Set<Uri>, onSelectionChange: (Set<Uri>) -> Unit,
     onRequestFolder: () -> Unit, onRequestDirectStorage: () -> Unit, selectionActive: Boolean, onOpenDirectory: (FileEntry) -> Unit, onOpenFile: (FileEntry) -> Unit,
     onToggleSelection: (FileEntry) -> Unit, isSelected: (FileEntry) -> Boolean, onInfo: (FileEntry) -> Unit,
@@ -1474,6 +1479,14 @@ private fun BrowseScreen(
                 }
             }
             if (isLoading && !isRefreshing && !searchActive) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp))
+            if (showParentItem && path.size > 1 && !searchActive && !selectionActive) {
+                ParentFolderRow(
+                    language = language,
+                    compact = compact,
+                    modifier = Modifier.padding(horizontal = if (compact) 8.dp else 16.dp, vertical = 4.dp),
+                    onOpen = { onNavigate(path.size - 2) }
+                )
+            }
             if (searchActive && isLoading) SearchLoadingState(language, searchPath)
             if (entries.isEmpty() && !isLoading) EmptyFolder(language, searchActive)
             if (viewMode == ViewMode.LIST) {
@@ -1493,6 +1506,20 @@ private fun BrowseScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ParentFolderRow(language: AppLanguage, compact: Boolean, modifier: Modifier = Modifier, onOpen: () -> Unit) {
+    val shape = RoundedCornerShape(if (compact) 12.dp else 18.dp)
+    Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = modifier.fillMaxWidth().clip(shape).clickable(onClick = onOpen)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (compact) 8.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.FolderOpen, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(12.dp))
+            Text("..", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.weight(1f))
+            Text(language.t("show_parent_item"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -2068,23 +2095,35 @@ private fun UpdateCheckDialog(
         icon = { Icon(Icons.Outlined.Refresh, null) },
         title = { Text(language.t("check_updates")) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (checking) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Text(language.t("checking_updates"))
-                } else if (result == null) {
-                    Text(language.t("checking_updates"))
-                } else {
-                    val error = result.error
-                    if (error != null) {
-                        Text(language.t("update_check_failed"), style = MaterialTheme.typography.titleMedium)
-                        Text(error, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    } else if (result.updateAvailable) {
-                        Text(language.t("update_available"), style = MaterialTheme.typography.titleMedium)
-                        Text("${language.t("current_version")}: ${result.currentVersion}")
-                        Text("${language.t("latest_version")}: ${result.latestVersion.orEmpty()}")
-                    } else {
-                        Text(language.t("up_to_date"))
+            val state = when {
+                checking -> "checking"
+                result == null -> "waiting"
+                result.error != null -> "error"
+                result.updateAvailable -> "available"
+                else -> "current"
+            }
+            AnimatedContent(
+                targetState = state,
+                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                label = "updateCheckState"
+            ) { currentState ->
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    when (currentState) {
+                        "checking" -> {
+                            LinearProgressIndicator(Modifier.fillMaxWidth())
+                            Text(language.t("checking_updates"))
+                        }
+                        "waiting" -> Text(language.t("checking_updates"))
+                        "error" -> {
+                            Text(language.t("update_check_failed"), style = MaterialTheme.typography.titleMedium)
+                            Text(result?.error.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        "available" -> {
+                            Text(language.t("update_available"), style = MaterialTheme.typography.titleMedium)
+                            Text("${language.t("current_version")}: ${result?.currentVersion.orEmpty()}")
+                            Text("${language.t("latest_version")}: ${result?.latestVersion.orEmpty()}")
+                        }
+                        else -> Text(language.t("up_to_date"))
                     }
                 }
             }
@@ -2226,9 +2265,10 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
                         summary = paneModeLabel(language, settings.paneMode),
                         icon = Icons.AutoMirrored.Outlined.CompareArrows,
                         index = 7,
-                        count = 8,
+                        count = 9,
                         onClick = { paneModeDialog = true }
                     )
+                    SettingSwitch(language.t("show_parent_item"), settings.showParentItem, 8, 9, icon = Icons.Outlined.FolderOpen, supportingText = language.t("show_parent_item_summary")) { onSettingsChange(settings.copy(showParentItem = it)) }
                 }
             }
             }
