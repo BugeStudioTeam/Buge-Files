@@ -48,6 +48,8 @@
     <string name="sort">Sort</string>
     <string name="view">View</string>
     <string name="hidden">Show hidden files</string>
+    <string name="show_parent_item">Show parent folder</string>
+    <string name="show_parent_item_summary">Show a .. item to go up in subfolders</string>
     <string name="thumbnails">Show thumbnails</string>
     <string name="sort_name">Name</string>
     <string name="sort_date">Modified date</string>
