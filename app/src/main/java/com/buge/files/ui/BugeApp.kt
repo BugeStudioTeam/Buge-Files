@@ -1518,8 +1518,6 @@ private fun ParentFolderRow(language: AppLanguage, compact: Boolean, modifier: M
             Icon(Icons.Outlined.FolderOpen, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(12.dp))
             Text("..", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.weight(1f))
-            Text(language.t("show_parent_item"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
