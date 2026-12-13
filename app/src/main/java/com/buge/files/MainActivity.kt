@@ -36,6 +36,7 @@ class MainActivity : ComponentActivity() {
     private var awaitingAllFilesAccess = false
     private var selectMode = false
     private var saveMode = false
+    private var pendingLocalNetworkAction: (() -> Unit)? = null
 
     private val mediaReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -56,6 +57,13 @@ class MainActivity : ComponentActivity() {
     private val legacyStoragePermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissions ->
         if (permissions.values.all { it }) viewModel.refreshDirectStorageAccess(preferDirect = true)
         else Toast.makeText(this, "Storage permission is required to manage internal storage", Toast.LENGTH_LONG).show()
+    }
+
+    private val localNetworkPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val action = pendingLocalNetworkAction
+        pendingLocalNetworkAction = null
+        if (granted) action?.invoke()
+        else Toast.makeText(this, "Local network permission is required to connect to SMB shares", Toast.LENGTH_LONG).show()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -87,6 +95,7 @@ class MainActivity : ComponentActivity() {
                 viewModel = viewModel,
                 onRequestFolder = { folderPicker.launch(null) },
                 onRequestDirectStorage = ::requestDirectStorageAccess,
+                onRequestLocalNetwork = ::withLocalNetworkPermission,
                 onOpenFile = ::openFile,
                 onOpenWith = ::openWith,
                 onOpenWithType = ::openWithType,
@@ -152,6 +161,16 @@ class MainActivity : ComponentActivity() {
         if (awaitingAllFilesAccess) {
             awaitingAllFilesAccess = false
             viewModel.refreshDirectStorageAccess(preferDirect = true)
+        }
+    }
+
+    private fun withLocalNetworkPermission(action: () -> Unit) {
+        val permission = "android.permission.ACCESS_LOCAL_NETWORK"
+        if (Build.VERSION.SDK_INT < 37 || checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
+            action()
+        } else {
+            pendingLocalNetworkAction = action
+            localNetworkPermission.launch(permission)
         }
     }
 

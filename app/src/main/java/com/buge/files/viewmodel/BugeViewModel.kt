@@ -1179,7 +1179,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
             showMessage(result.message)
             if (result.success) {
                 removeTask(task.id)
-                refresh()
+                refreshDestination(destination)
             } else {
                 updateTask(task.id) { it.copy(state = TaskState.FAILED, detail = result.message) }
             }
@@ -1209,8 +1209,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
             showMessage(message)
             if (failed == 0) {
                 if (task.id >= 0L) removeTask(task.id)
-                refresh()
-                refreshSecondary(reportFailure = false)
+                refreshDestination(destination)
             } else if (task.id >= 0L) {
                 updateTask(task.id) { it.copy(state = TaskState.FAILED, detail = failures.first()) }
             }
@@ -1268,7 +1267,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
                 task.type == TaskType.MOVE -> removeTask(task.id)
                 else -> updateTask(task.id) { it.copy(state = TaskState.COMPLETED, runs = it.runs + 1, detail = result.message) }
             }
-            if (result.success) refresh()
+            if (result.success) refreshDestination(destination)
         }
     }
 
@@ -1540,7 +1539,11 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
             }
             isLoading = false
         }
-        if (_settings.value.dualPane && secondaryPath.isNotEmpty()) refreshSecondary()
+    }
+
+    private fun refreshDestination(destination: Uri) {
+        if (_settings.value.dualPane && secondaryPath.lastOrNull()?.uri == destination) refreshSecondary()
+        else refresh()
     }
 
     fun refreshStorage() {
