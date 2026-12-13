@@ -1481,7 +1481,6 @@ private fun BrowseScreen(
             if (isLoading && !isRefreshing && !searchActive) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp))
             if (showParentItem && path.size > 1 && !searchActive && !selectionActive) {
                 ParentFolderRow(
-                    language = language,
                     compact = compact,
                     modifier = Modifier.padding(horizontal = if (compact) 8.dp else 16.dp, vertical = 4.dp),
                     onOpen = { onNavigate(path.size - 2) }
@@ -1511,7 +1510,7 @@ private fun BrowseScreen(
 }
 
 @Composable
-private fun ParentFolderRow(language: AppLanguage, compact: Boolean, modifier: Modifier = Modifier, onOpen: () -> Unit) {
+private fun ParentFolderRow(compact: Boolean, modifier: Modifier = Modifier, onOpen: () -> Unit) {
     val shape = RoundedCornerShape(if (compact) 12.dp else 18.dp)
     Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = modifier.fillMaxWidth().clip(shape).clickable(onClick = onOpen)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (compact) 8.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
