@@ -24,6 +24,7 @@ class SettingsRepository(private val context: Context) {
         val viewMode = stringPreferencesKey("view_mode")
         val compact = stringPreferencesKey("compact")
         val hidden = stringPreferencesKey("hidden")
+        val showParentItem = stringPreferencesKey("show_parent_item")
         val thumbnails = stringPreferencesKey("thumbnails")
         val haptics = stringPreferencesKey("haptics")
         val rootAccess = booleanPreferencesKey("root_access")
