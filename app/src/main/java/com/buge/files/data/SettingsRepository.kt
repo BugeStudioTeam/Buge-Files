@@ -65,6 +65,7 @@ class SettingsRepository(private val context: Context) {
             viewMode = enumValue(prefs[Keys.viewMode], ViewMode.LIST),
             compactMode = prefs[Keys.compact]?.toBoolean() ?: false,
             showHidden = prefs[Keys.hidden]?.toBoolean() ?: false,
+            showParentItem = prefs[Keys.showParentItem]?.toBoolean() ?: true,
             showThumbnails = prefs[Keys.thumbnails]?.toBoolean() ?: false,
             hapticFeedback = prefs[Keys.haptics]?.toBoolean() ?: true,
             rootAccess = prefs[Keys.rootAccess] ?: false,
@@ -115,6 +116,7 @@ class SettingsRepository(private val context: Context) {
         prefs[Keys.viewMode] = settings.viewMode.name
         prefs[Keys.compact] = settings.compactMode.toString()
         prefs[Keys.hidden] = settings.showHidden.toString()
+        prefs[Keys.showParentItem] = settings.showParentItem.toString()
         prefs[Keys.thumbnails] = settings.showThumbnails.toString()
         prefs[Keys.haptics] = settings.hapticFeedback.toString()
         prefs[Keys.rootAccess] = settings.rootAccess
