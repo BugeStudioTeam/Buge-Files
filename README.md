@@ -65,6 +65,8 @@
 | ROOT (optional) | Device has been rooted and authorized |
 | Shizuku (optional) | Installed and authorized |
 
+> **Note**: [Shizuku](https://shizuku.rikka.app/) is required for advanced permission management features.
+
 ---
 
 ## Installation
