@@ -7,7 +7,6 @@ interface for efficient file browsing and storage management.
 <b>Features</b>
 <ul>
     <li>Browse and manage files and folders with a modern card-style layout</li>
-    <li>Smart categories — automatically organize files by type (Images, Videos, Music, Documents, Archives, APK) for quick access</li>
     <li>Storage overview with visual progress indicators</li>
     <li>View file details including size and modification date</li>
     <li>Switch between multiple languages and Light, Dark, or System theme</li>
@@ -20,6 +19,7 @@ interface for efficient file browsing and storage management.
 <ul>
     <li>Requires Android 8.0 (API 26) or higher</li>
     <li>ROOT is optional / available for rooted and authorized devices</li>
+    <li>Shizuku is optional / available for installed and authorized devices</li>
     <li>Local-only file access, so your data stays on your device</li>
 </ul>
 
