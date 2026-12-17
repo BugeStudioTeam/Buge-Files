@@ -28,8 +28,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.basicMarquee
@@ -2180,10 +2178,8 @@ private fun UpdateCheckDialog(
             }
             AnimatedContent(
                 targetState = state,
-                transitionSpec = {
-                    (fadeIn(tween(180)) + scaleIn(initialScale = 0.92f, animationSpec = tween(180))) togetherWith
-                        (fadeOut(tween(120)) + scaleOut(targetScale = 0.96f, animationSpec = tween(120)))
-                },
+                transitionSpec = { fadeIn(tween(140)) togetherWith fadeOut(tween(100)) },
+                sizeTransform = null,
                 label = "updateCheckState"
             ) { currentState ->
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
