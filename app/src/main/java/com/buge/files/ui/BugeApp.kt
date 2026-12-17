@@ -17,6 +17,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.tween
@@ -67,6 +68,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
@@ -78,6 +80,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items
@@ -298,6 +301,8 @@ fun BugeApp(
     val activeSecondary = dualPaneActive && viewModel.secondaryActive
     val snackbars = remember { SnackbarHostState() }
     val clipboardManager = LocalClipboardManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val imeVisible = WindowInsets.isImeVisible
     var showRootMenu by remember { mutableStateOf(false) }
     var showActions by remember { mutableStateOf(false) }
     var showTasks by remember { mutableStateOf(false) }
@@ -337,6 +342,7 @@ fun BugeApp(
         }
         when {
             viewModel.selection.isNotEmpty() -> viewModel.clearSelection()
+            viewModel.isSearching && imeVisible -> keyboardController?.hide()
             viewModel.isSearching -> viewModel.setSearchActive(false)
             viewModel.destination != AppDestination.BROWSE -> viewModel.selectDestination(AppDestination.BROWSE)
             viewModel.isInsideArchive() -> viewModel.leaveArchive()
@@ -391,10 +397,13 @@ fun BugeApp(
                             viewMode = settings.viewMode,
                             taskCount = tasks.size,
                             onToggleRootMenu = { showRootMenu = !showRootMenu },
-                            onSelectRoot = {
-                                if (dualPaneActive && viewModel.secondaryActive) viewModel.selectSecondaryRoot(it, reportFailure = true)
-                                else viewModel.selectRoot(it, reportFailure = true)
-                                showRootMenu = false
+                            onSelectRoot = { location ->
+                                val select = {
+                                    if (dualPaneActive && viewModel.secondaryActive) viewModel.selectSecondaryRoot(location, reportFailure = true)
+                                    else viewModel.selectRoot(location, reportFailure = true)
+                                    showRootMenu = false
+                                }
+                                if (SmbUri.isSmb(location.uri)) onRequestLocalNetwork { select() } else select()
                             },
                             onShowTasks = { showTasks = true },
                             onShowActions = { showActions = true },
@@ -455,7 +464,7 @@ fun BugeApp(
                         if (!wide) BugeNavigationBar(viewModel.destination, language, settings.showRecents, viewModel::selectDestination, Modifier.zIndex(2f))
                     },
                     floatingActionButton = {
-                        if (viewModel.destination == AppDestination.BROWSE && currentRoot != null && !viewModel.isSearching && !activeSecondary) {
+                        if (viewModel.destination == AppDestination.BROWSE && currentRoot != null && !viewModel.isSearching) {
                             AnimatedVisibility(
                                 visible = createFabVisible,
                                 enter = slideInVertically(animationSpec = tween(180), initialOffsetY = { it }),
@@ -583,9 +592,9 @@ fun BugeApp(
                                         saveIncoming = false,
                                         incomingCount = 0,
                                         onSaveIncoming = { _, _ -> },
-                                        onFabVisibilityChange = { },
-                                        highlightLastVisited = false,
-                                        lastLeftUri = null,
+                                        onFabVisibilityChange = { createFabVisible = it },
+                                        highlightLastVisited = settings.highlightLastVisited,
+                                        lastLeftUri = viewModel.secondaryLastLeftUri,
                                         secondary = true,
                                         paneActive = activeSecondary,
                                         onPaneActivate = { viewModel.setActivePane(true) }
@@ -1056,6 +1065,18 @@ private fun BugeSearchBar(
 ) {
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
+    var imeWasVisible by remember { mutableStateOf(false) }
+    val imeVisible = WindowInsets.isImeVisible
+    LaunchedEffect(imeVisible) {
+        if (imeVisible) {
+            imeWasVisible = true
+        } else if (imeWasVisible) {
+            imeWasVisible = false
+            if (searchBarState.currentValue == SearchBarValue.Expanded) {
+                searchBarState.animateToCollapsed()
+            }
+        }
+    }
     val inputField: @Composable () -> Unit = {
         SearchBarDefaults.InputField(
             textFieldState = textFieldState,
@@ -1135,7 +1156,7 @@ private fun BrowseScreen(
     val selectionNow = rememberUpdatedState(selection)
     var highlightUri by remember { mutableStateOf<Uri?>(null) }
     LaunchedEffect(lastLeftUri, highlightLastVisited) {
-        if (!secondary && highlightLastVisited && lastLeftUri != null) {
+        if (highlightLastVisited && lastLeftUri != null) {
             highlightUri = lastLeftUri
             delay(1500)
             if (highlightUri == lastLeftUri) highlightUri = null
@@ -1350,6 +1371,21 @@ private fun BrowseScreen(
         onOpenDirectory(entry)
     }
     val scope = rememberCoroutineScope()
+    val clearSearchOnOpen: () -> Unit = {
+        if (searchActive) {
+            browseSearchText.setTextAndPlaceCursorAtEnd("")
+            viewModel.setSearchActive(false)
+            scope.launch { browseSearchState.animateToCollapsed() }
+        }
+    }
+    val openDirectoryFromMain: (FileEntry) -> Unit = { entry ->
+        clearSearchOnOpen()
+        openDirectoryAndSavePosition(entry)
+    }
+    val openFileFromMain: (FileEntry) -> Unit = { entry ->
+        clearSearchOnOpen()
+        onOpenFile(entry)
+    }
     var isRefreshing by remember { mutableStateOf(false) }
     val onPullRefresh: () -> Unit = {
         if (!isRefreshing) {
@@ -1392,6 +1428,7 @@ private fun BrowseScreen(
                 textFieldState = browseSearchText,
                 searchBarState = browseSearchState,
                 placeholder = language.t("search"),
+                clearOnCollapse = false,
                 collapseOnSearch = collapseOnSearch,
                 onQueryChange = { text ->
                     if (secondary) {
@@ -1403,28 +1440,69 @@ private fun BrowseScreen(
                 },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
                 content = {
-                    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-                        if (isLoading) {
-                            item { SearchLoadingState(language, searchPath) }
-                        } else if (entries.isEmpty()) {
-                            item { Text(language.t("no_results"), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center) }
+                    val closeSearchAndOpen: (FileEntry) -> Unit = { entry ->
+                        browseSearchText.setTextAndPlaceCursorAtEnd("")
+                        viewModel.setSearchActive(false)
+                        scope.launch { browseSearchState.animateToCollapsed() }
+                        if (entry.isDirectory) onOpenDirectory(entry) else onOpenFile(entry)
+                    }
+                    if (viewMode == ViewMode.LIST) {
+                        LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 8.dp)) {
+                            if (isLoading) {
+                                item { SearchLoadingState(language, searchPath) }
+                            } else if (entries.isEmpty()) {
+                                item { Text(language.t("no_results"), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center) }
+                            }
+                            items(entries, key = { it.uri.toString() }) { entry ->
+                                FileListItem(
+                                    entry = entry,
+                                    language = language,
+                                    compact = compact,
+                                    selected = isSelected(entry),
+                                    selectionActive = selectionActive,
+                                    onOpenDirectory = closeSearchAndOpen,
+                                    onOpenFile = closeSearchAndOpen,
+                                    onToggleSelection = onToggleSelection,
+                                    onInfo = onInfo,
+                                    showThumbnails = showThumbnails,
+                                    thumbnailSource = viewModel::thumbnailSource,
+                                    onNeedThumbnail = viewModel::loadThumbnail,
+                                    thumbnailVersion = viewModel.thumbnailVersion,
+                                    highlighted = false,
+                                    onLongPress = { onToggleSelection(it) }
+                                )
+                            }
                         }
-                        items(entries, key = { it.uri.toString() }) { entry ->
-                            val resultShape = RoundedCornerShape(10.dp)
-                            Surface(shape = resultShape, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(resultShape).clickable {
-                                browseSearchText.setTextAndPlaceCursorAtEnd("")
-                                viewModel.setSearchActive(false)
-                                scope.launch { browseSearchState.animateToCollapsed() }
-                                if (entry.isDirectory) onOpenDirectory(entry) else onOpenFile(entry)
-                            }) {
-                                Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    FileGlyph(iconFor(entry), entry.isDirectory, 20.dp, entry = entry)
-                                    Spacer(Modifier.width(8.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text(entry.name, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp, lineHeight = 15.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text(fileSecondaryText(entry, language), style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp, lineHeight = 12.sp), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                }
+                    } else {
+                        LazyVerticalGrid(
+                            columns = GridCells.Adaptive(if (compact) 110.dp else 145.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            if (isLoading) {
+                                item(span = { GridItemSpan(maxLineSpan) }) { SearchLoadingState(language, searchPath) }
+                            } else if (entries.isEmpty()) {
+                                item(span = { GridItemSpan(maxLineSpan) }) { Text(language.t("no_results"), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center) }
+                            }
+                            items(entries, key = { it.uri.toString() }) { entry ->
+                                FileGridItem(
+                                    entry = entry,
+                                    language = language,
+                                    selected = isSelected(entry),
+                                    selectionActive = selectionActive,
+                                    onOpenDirectory = closeSearchAndOpen,
+                                    onOpenFile = closeSearchAndOpen,
+                                    onToggleSelection = onToggleSelection,
+                                    onInfo = onInfo,
+                                    showThumbnails = showThumbnails,
+                                    thumbnailSource = viewModel::thumbnailSource,
+                                    onNeedThumbnail = viewModel::loadThumbnail,
+                                    thumbnailVersion = viewModel.thumbnailVersion,
+                                    highlighted = false,
+                                    onLongPress = { onToggleSelection(it) }
+                                )
                             }
                         }
                     }
@@ -1479,7 +1557,7 @@ private fun BrowseScreen(
                 }
             }
             if (isLoading && !isRefreshing && !searchActive) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp))
-            if (showParentItem && path.size > 1 && !searchActive && !selectionActive) {
+            if (showParentItem && path.size > 1 && !searchActive) {
                 ParentFolderRow(
                     compact = compact,
                     modifier = Modifier.padding(horizontal = if (compact) 8.dp else 16.dp, vertical = 4.dp),
@@ -1492,7 +1570,7 @@ private fun BrowseScreen(
                 PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = onPullRefresh, modifier = Modifier.weight(1f)) {
                     LazyColumn(state = listState, modifier = Modifier.fillMaxSize().then(listDragSelectModifier), contentPadding = PaddingValues(horizontal = if (compact) 8.dp else 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 8.dp)) {
                         items(entries, key = { it.uri.toString() }) { entry ->
-                            FileListItem(entry, language, compact, isSelected(entry), selectionActive, openDirectoryAndSavePosition, onOpenFile, onToggleSelection, onInfo, showThumbnails = showThumbnails, thumbnailSource = viewModel::thumbnailSource, onNeedThumbnail = viewModel::loadThumbnail, thumbnailVersion = viewModel.thumbnailVersion, highlighted = highlightUri == entry.uri)
+                            FileListItem(entry, language, compact, isSelected(entry), selectionActive, openDirectoryFromMain, openFileFromMain, onToggleSelection, onInfo, showThumbnails = showThumbnails, thumbnailSource = viewModel::thumbnailSource, onNeedThumbnail = viewModel::loadThumbnail, thumbnailVersion = viewModel.thumbnailVersion, highlighted = highlightUri == entry.uri)
                         }
                     }
                 }
@@ -1500,7 +1578,7 @@ private fun BrowseScreen(
                 PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = onPullRefresh, modifier = Modifier.weight(1f)) {
                     LazyVerticalGrid(state = gridState, columns = GridCells.Adaptive(if (compact) 110.dp else 145.dp), contentPadding = PaddingValues(horizontal = if (compact) 8.dp else 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp), modifier = Modifier.fillMaxSize().then(gridDragSelectModifier)) {
                         items(entries, key = { it.uri.toString() }) { entry ->
-                            FileGridItem(entry, language, isSelected(entry), selectionActive, openDirectoryAndSavePosition, onOpenFile, onToggleSelection, onInfo, showThumbnails = showThumbnails, thumbnailSource = viewModel::thumbnailSource, onNeedThumbnail = viewModel::loadThumbnail, thumbnailVersion = viewModel.thumbnailVersion, highlighted = highlightUri == entry.uri)
+                            FileGridItem(entry, language, isSelected(entry), selectionActive, openDirectoryFromMain, openFileFromMain, onToggleSelection, onInfo, showThumbnails = showThumbnails, thumbnailSource = viewModel::thumbnailSource, onNeedThumbnail = viewModel::loadThumbnail, thumbnailVersion = viewModel.thumbnailVersion, highlighted = highlightUri == entry.uri)
                         }
                     }
                 }
@@ -1600,7 +1678,7 @@ private fun EmptyFolder(language: AppLanguage, searching: Boolean) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FileListItem(entry: FileEntry, language: AppLanguage, compact: Boolean, selected: Boolean, selectionActive: Boolean, onOpenDirectory: (FileEntry) -> Unit, onOpenFile: (FileEntry) -> Unit, onToggleSelection: (FileEntry) -> Unit, onInfo: (FileEntry) -> Unit, showThumbnails: Boolean = false, thumbnailSource: (FileEntry) -> File? = { null }, onNeedThumbnail: (FileEntry) -> Unit = {}, thumbnailVersion: Int = 0, highlighted: Boolean = false) {
+private fun FileListItem(entry: FileEntry, language: AppLanguage, compact: Boolean, selected: Boolean, selectionActive: Boolean, onOpenDirectory: (FileEntry) -> Unit, onOpenFile: (FileEntry) -> Unit, onToggleSelection: (FileEntry) -> Unit, onInfo: (FileEntry) -> Unit, showThumbnails: Boolean = false, thumbnailSource: (FileEntry) -> File? = { null }, onNeedThumbnail: (FileEntry) -> Unit = {}, thumbnailVersion: Int = 0, highlighted: Boolean = false, onLongPress: (FileEntry) -> Unit = {}) {
     val icon = iconFor(entry)
     val container = when {
         selected -> MaterialTheme.colorScheme.secondaryContainer
@@ -1612,7 +1690,7 @@ private fun FileListItem(entry: FileEntry, language: AppLanguage, compact: Boole
     LaunchedEffect(selected) { selectionMorph.animateTo(if (selected) 1f else 0f, tween(220)) }
     val itemShape = (RoundedCornerShape(baseCorner).lerp(CircleShape, selectionMorph.value) as RoundedCornerShape)
     if (showThumbnails) LaunchedEffect(entry.uri, thumbnailVersion) { onNeedThumbnail(entry) }
-    Surface(shape = itemShape, color = container, modifier = Modifier.fillMaxWidth().animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)).clip(itemShape).combinedClickable(onClick = { if (selectionActive || selected) onToggleSelection(entry) else if (entry.isDirectory) onOpenDirectory(entry) else onOpenFile(entry) }, onLongClick = {})) {
+    Surface(shape = itemShape, color = container, modifier = Modifier.fillMaxWidth().animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)).clip(itemShape).combinedClickable(onClick = { if (selectionActive || selected) onToggleSelection(entry) else if (entry.isDirectory) onOpenDirectory(entry) else onOpenFile(entry) }, onLongClick = { onLongPress(entry) })) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = if (compact) 10.dp else 12.dp, vertical = if (compact) 3.dp else 7.dp)) {
             Box {
                 FileGlyph(icon, entry.isDirectory, entry = entry, showThumbnails = showThumbnails, thumbnailFile = thumbnailSource(entry), versionKey = thumbnailVersion, size = if (compact) 20.dp else 24.dp)
@@ -1636,7 +1714,7 @@ private fun FileListItem(entry: FileEntry, language: AppLanguage, compact: Boole
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FileGridItem(entry: FileEntry, language: AppLanguage, selected: Boolean, selectionActive: Boolean, onOpenDirectory: (FileEntry) -> Unit, onOpenFile: (FileEntry) -> Unit, onToggleSelection: (FileEntry) -> Unit, onInfo: (FileEntry) -> Unit, showThumbnails: Boolean = false, thumbnailSource: (FileEntry) -> File? = { null }, onNeedThumbnail: (FileEntry) -> Unit = {}, thumbnailVersion: Int = 0, highlighted: Boolean = false) {
+private fun FileGridItem(entry: FileEntry, language: AppLanguage, selected: Boolean, selectionActive: Boolean, onOpenDirectory: (FileEntry) -> Unit, onOpenFile: (FileEntry) -> Unit, onToggleSelection: (FileEntry) -> Unit, onInfo: (FileEntry) -> Unit, showThumbnails: Boolean = false, thumbnailSource: (FileEntry) -> File? = { null }, onNeedThumbnail: (FileEntry) -> Unit = {}, thumbnailVersion: Int = 0, highlighted: Boolean = false, onLongPress: (FileEntry) -> Unit = {}) {
     val selectionMorph = remember { Animatable(if (selected) 1f else 0f) }
     LaunchedEffect(selected) { selectionMorph.animateTo(if (selected) 1f else 0f, tween(220)) }
     val itemShape = (RoundedCornerShape(16.dp).lerp(CircleShape, selectionMorph.value) as RoundedCornerShape)
@@ -1645,7 +1723,7 @@ private fun FileGridItem(entry: FileEntry, language: AppLanguage, selected: Bool
         selected -> MaterialTheme.colorScheme.secondaryContainer
         highlighted -> MaterialTheme.colorScheme.tertiaryContainer
         else -> MaterialTheme.colorScheme.surfaceContainerLow
-    }), modifier = Modifier.fillMaxWidth().animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)).clip(itemShape).combinedClickable(onClick = { if (selectionActive || selected) onToggleSelection(entry) else if (entry.isDirectory) onOpenDirectory(entry) else onOpenFile(entry) }, onLongClick = {})) {
+    }), modifier = Modifier.fillMaxWidth().animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)).clip(itemShape).combinedClickable(onClick = { if (selectionActive || selected) onToggleSelection(entry) else if (entry.isDirectory) onOpenDirectory(entry) else onOpenFile(entry) }, onLongClick = { onLongPress(entry) })) {
         Column(Modifier.padding(14.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 FileGlyph(iconFor(entry), entry.isDirectory, size = 36.dp, entry = entry, showThumbnails = showThumbnails, thumbnailFile = thumbnailSource(entry), versionKey = thumbnailVersion)
@@ -2099,9 +2177,9 @@ private fun UpdateCheckDialog(
                 result.updateAvailable -> "available"
                 else -> "current"
             }
-            AnimatedContent(
+            Crossfade(
                 targetState = state,
-                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                animationSpec = tween(140),
                 label = "updateCheckState"
             ) { currentState ->
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

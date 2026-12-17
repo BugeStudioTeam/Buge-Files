@@ -133,6 +133,8 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         private set
     var lastLeftUri by mutableStateOf<Uri?>(null)
         private set
+    var secondaryLastLeftUri by mutableStateOf<Uri?>(null)
+        private set
     var navigationPath by mutableStateOf<List<RootLocation>>(emptyList())
         private set
     var sortOption by mutableStateOf(SortOption.NAME)
@@ -646,6 +648,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectSecondaryRoot(location: RootLocation, reportFailure: Boolean = false) {
+        secondaryLastLeftUri = null
         _secondaryRoot.value = location
         secondaryPath = listOf(location)
         secondarySelection = emptySet()
@@ -654,6 +657,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openSecondaryDirectory(entry: FileEntry) {
         if (!entry.isDirectory) return
+        secondaryLastLeftUri = null
         if (secondaryPath.isEmpty()) {
             _secondaryRoot.value?.let { secondaryPath = listOf(it) }
         }
@@ -664,6 +668,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun navigateSecondaryTo(index: Int) {
         if (secondaryPath.isEmpty()) return
+        if (index + 1 < secondaryPath.size) secondaryLastLeftUri = secondaryPath.lastOrNull()?.uri
         secondaryPath = secondaryPath.take(index + 1)
         secondarySelection = emptySet()
         refreshSecondary(reportFailure = true)
@@ -671,6 +676,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun navigateSecondaryUp(): Boolean {
         if (secondaryPath.size <= 1) return false
+        secondaryLastLeftUri = secondaryPath.lastOrNull()?.uri
         secondaryPath = secondaryPath.dropLast(1)
         secondarySelection = emptySet()
         refreshSecondary(reportFailure = true)
@@ -683,6 +689,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun mirrorSecondaryToPrimary() {
         val root = _currentRoot.value ?: return
+        secondaryLastLeftUri = null
         _secondaryRoot.value = root
         secondaryPath = navigationPath
         secondarySelection = emptySet()
@@ -863,8 +870,16 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleHidden() = updateSettings(_settings.value.copy(showHidden = !_settings.value.showHidden))
     fun updateSettings(value: AppSettings) = viewModelScope.launch { settingsRepository.update(value) }
 
+    private fun isSecondaryActive(): Boolean = _settings.value.dualPane && secondaryActive && secondaryPath.isNotEmpty()
+
+    private fun activeLocation(): RootLocation? = (if (isSecondaryActive()) secondaryPath else navigationPath).lastOrNull()
+
+    private fun refreshActivePane() {
+        if (isSecondaryActive()) refreshSecondary() else refresh()
+    }
+
     fun createFolder(name: String) {
-        val location = navigationPath.lastOrNull() ?: return
+        val location = activeLocation() ?: return
         viewModelScope.launch {
             val result = if (SmbUri.isSmb(location.uri)) {
                 smbRepository.createFolder(location.uri, name)
@@ -872,12 +887,12 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
                 fileRepository.createFolder(location.uri, name)
             }
             showMessage(result.message)
-            if (result.success) refresh()
+            if (result.success) refreshActivePane()
         }
     }
 
     fun createFile(name: String) {
-        val location = navigationPath.lastOrNull() ?: return
+        val location = activeLocation() ?: return
         viewModelScope.launch {
             val result = if (SmbUri.isSmb(location.uri)) {
                 smbRepository.createFile(location.uri, name)
@@ -885,7 +900,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
                 fileRepository.createFile(location.uri, name)
             }
             showMessage(result.message)
-            if (result.success) refresh()
+            if (result.success) refreshActivePane()
         }
     }
 
@@ -1149,8 +1164,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun runTask(id: Long) {
         val task = _tasks.value.firstOrNull { it.id == id } ?: return
-        val activeSecondary = _settings.value.dualPane && secondaryActive && secondaryPath.isNotEmpty()
-        val location = (if (activeSecondary) secondaryPath else navigationPath).lastOrNull() ?: return
+        val location = activeLocation() ?: return
         if (taskRunning) return
         if (task.type == TaskType.COMPRESS) {
             runCompressTask(task, location.uri)
@@ -1272,7 +1286,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun currentLocationPath(): String {
-        val location = navigationPath.lastOrNull() ?: return ""
+        val location = activeLocation() ?: return ""
         return if (location.uri.scheme == ContentResolver.SCHEME_FILE) location.uri.path ?: location.uri.toString()
         else location.uri.toString()
     }

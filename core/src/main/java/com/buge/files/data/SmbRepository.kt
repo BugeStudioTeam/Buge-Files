@@ -20,10 +20,12 @@ import com.hierynomus.smbj.auth.AuthenticationContext
 import com.hierynomus.smbj.connection.Connection
 import com.hierynomus.smbj.session.Session
 import com.hierynomus.smbj.share.DiskShare
+import com.hierynomus.smbj.share.File as SmbFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
+import java.io.FilterInputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.EnumSet
@@ -64,7 +66,8 @@ class SmbRepository(private val context: Context) {
             .withSoTimeout(30, TimeUnit.SECONDS)
             .build()
     )
-    private val sessions = mutableMapOf<String, Pair<Connection, Session>>()
+    private data class SmbSession(val connection: Connection, val session: Session, val share: DiskShare)
+    private val sessions = mutableMapOf<String, SmbSession>()
 
     private fun connectionKey(credentials: SmbCredentials) = "${credentials.host}:${credentials.port}/${credentials.share}"
 
@@ -74,27 +77,42 @@ class SmbRepository(private val context: Context) {
         val credentials = store.load(host, shareName)
             ?: throw IllegalStateException("No stored credentials for $host/$shareName")
         val key = connectionKey(credentials)
-        sessions[key]?.let { (_, session) ->
-            if (session.connection.isConnected) return (session.connectShare(shareName) as? DiskShare)
-                ?: throw IllegalStateException("Share $shareName is not reachable")
+        synchronized(sessions) {
+            sessions[key]?.let { existing ->
+                if (existing.connection.isConnected) return existing.share
+                invalidateLocked(key)
+            }
+            val connection = client.connect(host, credentials.port)
+            val auth = if (credentials.domain.isBlank()) {
+                AuthenticationContext(credentials.username, credentials.password.toCharArray(), null)
+            } else {
+                AuthenticationContext(credentials.username, credentials.password.toCharArray(), credentials.domain)
+            }
+            val session = connection.authenticate(auth)
+            val share = try {
+                (session.connectShare(shareName) as? DiskShare)
+                    ?: throw IllegalStateException("Share $shareName is not reachable")
+            } catch (error: Exception) {
+                runCatching { session.close() }
+                runCatching { connection.close() }
+                throw error
+            }
+            sessions[key] = SmbSession(connection, session, share)
+            return share
         }
-        val connection = client.connect(host, credentials.port)
-        val auth = if (credentials.domain.isBlank()) {
-            AuthenticationContext(credentials.username, credentials.password.toCharArray(), null)
-        } else {
-            AuthenticationContext(credentials.username, credentials.password.toCharArray(), credentials.domain)
+    }
+
+    private fun invalidateLocked(key: String) {
+        sessions.remove(key)?.let { existing ->
+            runCatching { existing.share.close() }
+            runCatching { existing.session.close() }
+            runCatching { existing.connection.close() }
         }
-        val session = connection.authenticate(auth)
-        sessions[key] = connection to session
-        return (session.connectShare(shareName) as? DiskShare)
-            ?: throw IllegalStateException("Share $shareName is not reachable")
     }
 
     private fun invalidate(credentials: SmbCredentials) {
-        sessions.remove(connectionKey(credentials))?.let { (connection, session) ->
-            runCatching { session.close() }
-            runCatching { connection.close() }
-        }
+        val key = connectionKey(credentials)
+        synchronized(sessions) { invalidateLocked(key) }
     }
 
     private fun resolveCredentials(uri: Uri): SmbCredentials =
@@ -121,7 +139,7 @@ class SmbRepository(private val context: Context) {
     }
 
     suspend fun list(directoryUri: Uri, sort: SortOption, ascending: Boolean, showHidden: Boolean): List<FileEntry> = withContext(Dispatchers.IO) {
-        withShare(directoryUri) { share, credentials ->
+        withShare(directoryUri, retry = true) { share, credentials ->
             val relative = SmbUri.relativePath(directoryUri)
             val entries = share.list(relative).mapNotNull { item ->
                 val name = item.fileName
@@ -228,18 +246,44 @@ class SmbRepository(private val context: Context) {
         share.rmdir(path, true)
     }
 
+    private class SmbFileInputStream(private val file: SmbFile) : FilterInputStream(file.inputStream) {
+        override fun close() {
+            try {
+                super.close()
+            } catch (_: Exception) {
+            }
+            try {
+                file.close()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun openSmbFileStream(share: DiskShare, uri: Uri): InputStream {
+        val file = share.openFile(
+            SmbUri.relativePath(uri),
+            EnumSet.of(AccessMask.GENERIC_READ),
+            null,
+            SMB2ShareAccess.ALL,
+            SMB2CreateDisposition.FILE_OPEN,
+            EnumSet.of(SMB2CreateOptions.FILE_NON_DIRECTORY_FILE)
+        )
+        return SmbFileInputStream(file)
+    }
+
     suspend fun openInputStream(uri: Uri): InputStream? = withContext(Dispatchers.IO) {
         runCatching {
-            withShare(uri) { share, _ ->
-                share.openFile(
-                    SmbUri.relativePath(uri),
-                    EnumSet.of(AccessMask.GENERIC_READ),
-                    null,
-                    SMB2ShareAccess.ALL,
-                    SMB2CreateDisposition.FILE_OPEN,
-                    EnumSet.of(SMB2CreateOptions.FILE_NON_DIRECTORY_FILE)
-                ).inputStream
+            val credentials = resolveCredentials(uri)
+            var lastError: Exception? = null
+            for (attempt in 0..1) {
+                try {
+                    return@runCatching openSmbFileStream(shareFor(uri), uri)
+                } catch (error: Exception) {
+                    lastError = error
+                    invalidate(credentials)
+                }
             }
+            throw lastError ?: IllegalStateException("Could not open file")
         }.getOrNull()
     }
 
@@ -344,17 +388,20 @@ class SmbRepository(private val context: Context) {
         }
     }
 
-    private fun copyStream(input: InputStream, output: OutputStream, tracker: ProgressTracker, progress: () -> Unit) {
+    private fun copyStream(input: InputStream, output: OutputStream, tracker: ProgressTracker, progress: () -> Unit): Long {
         val buffer = ByteArray(COPY_BUFFER_SIZE)
+        var total = 0L
         while (true) {
             val read = input.read(buffer)
             if (read < 0) break
             if (read == 0) continue
             output.write(buffer, 0, read)
+            total += read
             tracker.add(read.toLong())
             progress()
         }
         output.flush()
+        return total
     }
 
     private fun externalSize(uri: Uri): Long = runCatching {
@@ -387,30 +434,93 @@ class SmbRepository(private val context: Context) {
 
     private fun copyIntoSmb(entry: FileEntry, destinationUri: Uri, tracker: ProgressTracker, progress: () -> Unit): Boolean {
         if (entry.isDirectory) {
-            return withShare(destinationUri) { share, _ ->
-                val relative = SmbUri.relativePath(destinationUri)
-                val name = uniqueSmbName(share, relative, entry.name, true)
-                val target = if (relative.isBlank()) name else "$relative/$name"
-                share.mkdir(target)
-                true
+            val children = listSourceChildren(entry) ?: return false
+            val targetDirUri = runCatching {
+                withShare(destinationUri) { share, credentials ->
+                    val relative = SmbUri.relativePath(destinationUri)
+                    val name = uniqueSmbName(share, relative, entry.name, true)
+                    val target = if (relative.isBlank()) name else "$relative/$name"
+                    share.mkdir(target)
+                    SmbUri.build(credentials.host, credentials.share, target, credentials.port)
+                }
+            }.getOrNull() ?: return false
+            var ok = true
+            for (child in children) {
+                if (!copyIntoSmb(child, targetDirUri, tracker, progress)) {
+                    ok = false
+                    break
+                }
             }
+            return ok
         }
         val input = openEntryStream(entry) ?: return false
         return input.use { stream ->
-            withShare(destinationUri) { share, _ ->
-                val relative = SmbUri.relativePath(destinationUri)
-                val name = uniqueSmbName(share, relative, entry.name, false)
-                val target = if (relative.isBlank()) name else "$relative/$name"
-                share.openFile(
-                    target,
-                    EnumSet.of(AccessMask.GENERIC_WRITE),
-                    null,
-                    SMB2ShareAccess.ALL,
-                    SMB2CreateDisposition.FILE_OVERWRITE_IF,
-                    EnumSet.of(SMB2CreateOptions.FILE_NON_DIRECTORY_FILE)
-                ).outputStream.use { output -> copyStream(stream, output, tracker, progress) }
-                true
+            runCatching {
+                withShare(destinationUri) { share, _ ->
+                    val relative = SmbUri.relativePath(destinationUri)
+                    val name = uniqueSmbName(share, relative, entry.name, false)
+                    val target = if (relative.isBlank()) name else "$relative/$name"
+                    var copied = 0L
+                    share.openFile(
+                        target,
+                        EnumSet.of(AccessMask.GENERIC_WRITE),
+                        null,
+                        SMB2ShareAccess.ALL,
+                        SMB2CreateDisposition.FILE_OVERWRITE_IF,
+                        EnumSet.of(SMB2CreateOptions.FILE_NON_DIRECTORY_FILE)
+                    ).outputStream.use { output -> copied = copyStream(stream, output, tracker, progress) }
+                    entry.size <= 0L || copied == entry.size
+                }
+            }.getOrDefault(false)
+        }
+    }
+
+    private fun listSourceChildren(entry: FileEntry): List<FileEntry>? {
+        if (SmbUri.isSmb(entry.uri)) {
+            return runCatching {
+                withShare(entry.uri, retry = true) { share, credentials ->
+                    val relative = SmbUri.relativePath(entry.uri)
+                    share.list(relative).mapNotNull { item ->
+                        val name = item.fileName
+                        if (name == "." || name == "..") return@mapNotNull null
+                        val isDirectory = item.fileAttributes and FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value != 0L
+                        val childPath = if (relative.isBlank()) name else "$relative/$name"
+                        FileEntry(
+                            uri = SmbUri.build(credentials.host, credentials.share, childPath, credentials.port),
+                            name = name,
+                            mimeType = if (isDirectory) null else mimeForName(name),
+                            isDirectory = isDirectory,
+                            size = if (isDirectory) 0L else item.endOfFile,
+                            lastModified = item.lastWriteTime?.toEpochMillis() ?: 0L
+                        )
+                    }
+                }
+            }.getOrNull()
+        }
+        if (entry.uri.scheme == ContentResolver.SCHEME_FILE) {
+            val directory = entry.uri.path?.let(::File)?.takeIf { it.isDirectory } ?: return null
+            return directory.listFiles()?.map { file ->
+                FileEntry(
+                    uri = Uri.fromFile(file),
+                    name = file.name,
+                    mimeType = if (file.isDirectory) null else mimeForName(file.name),
+                    isDirectory = file.isDirectory,
+                    size = if (file.isFile) file.length() else 0L,
+                    lastModified = file.lastModified()
+                )
             }
+        }
+        val directory = DocumentFile.fromSingleUri(context, entry.uri) ?: DocumentFile.fromTreeUri(context, entry.uri)
+        if (directory == null || !directory.isDirectory) return null
+        return directory.listFiles().map { child ->
+            FileEntry(
+                uri = child.uri,
+                name = child.name ?: "Untitled",
+                mimeType = child.type,
+                isDirectory = child.isDirectory,
+                size = child.length(),
+                lastModified = child.lastModified()
+            )
         }
     }
 
@@ -427,36 +537,42 @@ class SmbRepository(private val context: Context) {
 
     private fun copyFromSmb(entry: FileEntry, destinationUri: Uri, tracker: ProgressTracker, progress: () -> Unit): Boolean {
         if (entry.isDirectory) {
+            val children = listSmbChildren(entry) ?: return false
             val target = createLocalDirectory(entry, destinationUri) ?: return false
-            return runCatching {
-                withShare(entry.uri) { share, _ ->
-                    val relative = SmbUri.relativePath(entry.uri)
-                    share.list(relative).forEach { item ->
-                        val name = item.fileName
-                        if (name == "." || name == "..") return@forEach
-                        val isDirectory = item.fileAttributes and FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value != 0L
-                        val childPath = if (relative.isBlank()) name else "$relative/$name"
-                        val childEntry = FileEntry(
-                            uri = SmbUri.build(SmbUri.host(entry.uri), SmbUri.share(entry.uri), childPath, SmbUri.port(entry.uri)),
-                            name = name,
-                            mimeType = if (isDirectory) null else mimeForName(name),
-                            isDirectory = isDirectory,
-                            size = if (isDirectory) 0L else item.endOfFile,
-                            lastModified = item.lastWriteTime?.toEpochMillis() ?: 0L
-                        )
-                        copyFromSmb(childEntry, target, tracker, progress)
-                    }
-                }
-                true
-            }.getOrDefault(false)
+            for (child in children) {
+                if (!copyFromSmb(child, target, tracker, progress)) return false
+            }
+            return true
         }
         return runCatching {
-            val input = openBlockingStream(entry.uri) ?: return false
-            val output = openLocalOutput(entry, destinationUri) ?: return false
-            input.use { stream -> output.use { target -> copyStream(stream, target, tracker, progress) } }
-            true
+            val input = openBlockingStream(entry.uri) ?: return@runCatching false
+            input.use { stream ->
+                val output = openLocalOutput(entry, destinationUri) ?: return@use false
+                val copied = output.use { target -> copyStream(stream, target, tracker, progress) }
+                entry.size <= 0L || copied == entry.size
+            }
         }.getOrDefault(false)
     }
+
+    private fun listSmbChildren(entry: FileEntry): List<FileEntry>? = runCatching {
+        withShare(entry.uri, retry = true) { share, credentials ->
+            val relative = SmbUri.relativePath(entry.uri)
+            share.list(relative).mapNotNull { item ->
+                val name = item.fileName
+                if (name == "." || name == "..") return@mapNotNull null
+                val isDirectory = item.fileAttributes and FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value != 0L
+                val childPath = if (relative.isBlank()) name else "$relative/$name"
+                FileEntry(
+                    uri = SmbUri.build(credentials.host, credentials.share, childPath, credentials.port),
+                    name = name,
+                    mimeType = if (isDirectory) null else mimeForName(name),
+                    isDirectory = isDirectory,
+                    size = if (isDirectory) 0L else item.endOfFile,
+                    lastModified = item.lastWriteTime?.toEpochMillis() ?: 0L
+                )
+            }
+        }
+    }.getOrNull()
 
     private fun createLocalDirectory(entry: FileEntry, destinationUri: Uri): Uri? {
         if (destinationUri.scheme == ContentResolver.SCHEME_FILE) {
@@ -496,32 +612,44 @@ class SmbRepository(private val context: Context) {
     }
 
     private fun openBlockingStream(uri: Uri): InputStream? = runCatching {
-        withShare(uri) { share, _ ->
-            share.openFile(
-                SmbUri.relativePath(uri),
-                EnumSet.of(AccessMask.GENERIC_READ),
-                null,
-                SMB2ShareAccess.ALL,
-                SMB2CreateDisposition.FILE_OPEN,
-                EnumSet.of(SMB2CreateOptions.FILE_NON_DIRECTORY_FILE)
-            ).inputStream
+        val credentials = resolveCredentials(uri)
+        var lastError: Exception? = null
+        for (attempt in 0..1) {
+            try {
+                return@runCatching openSmbFileStream(shareFor(uri), uri)
+            } catch (error: Exception) {
+                lastError = error
+                invalidate(credentials)
+            }
         }
+        throw lastError ?: IllegalStateException("Could not open file")
     }.getOrNull()
 
-    private fun deleteOne(entry: FileEntry): Boolean = runCatching {
-        withShare(entry.uri) { share, _ ->
-            val relative = SmbUri.relativePath(entry.uri)
-            if (entry.isDirectory) deleteTree(share, relative) else share.rm(relative)
+    private fun deleteOne(entry: FileEntry): Boolean {
+        if (!SmbUri.isSmb(entry.uri)) {
+            return runCatching {
+                if (entry.uri.scheme == ContentResolver.SCHEME_FILE) {
+                    entry.uri.path?.let(::File)?.deleteRecursively() == true
+                } else {
+                    DocumentFile.fromSingleUri(context, entry.uri)?.delete() == true
+                }
+            }.getOrDefault(false)
         }
-        true
-    }.getOrDefault(false)
+        return runCatching {
+            withShare(entry.uri) { share, _ ->
+                val relative = SmbUri.relativePath(entry.uri)
+                if (entry.isDirectory) deleteTree(share, relative) else share.rm(relative)
+            }
+            true
+        }.getOrDefault(false)
+    }
 
     suspend fun search(rootUri: Uri, query: String, showHidden: Boolean): List<FileEntry> = withContext(Dispatchers.IO) {
         if (query.isBlank()) return@withContext emptyList()
         val needle = query.trim().lowercase(Locale.ROOT)
         val results = mutableListOf<FileEntry>()
         runCatching {
-            withShare(rootUri) { share, credentials ->
+            withShare(rootUri, retry = true) { share, credentials ->
                 val queue = ArrayDeque<String>()
                 queue += SmbUri.relativePath(rootUri)
                 var scanned = 0
@@ -549,7 +677,7 @@ class SmbRepository(private val context: Context) {
                 }
             }
         }
-        results.sortedWith(entryComparator(SortOption.NAME, true))
+        results.distinctBy { it.uri }.sortedWith(entryComparator(SortOption.NAME, true))
     }
 
     suspend fun calculateStorage(rootUri: Uri, showHidden: Boolean): StorageBreakdown = withContext(Dispatchers.IO) {
@@ -605,16 +733,18 @@ class SmbRepository(private val context: Context) {
         store.remove(credentials.host, credentials.share)
     }
 
-    private inline fun <T> withShare(uri: Uri, block: (DiskShare, SmbCredentials) -> T): T {
+    private inline fun <T> withShare(uri: Uri, retry: Boolean = false, block: (DiskShare, SmbCredentials) -> T): T {
         val credentials = resolveCredentials(uri)
-        val share = shareFor(uri)
-        return try {
-            block(share, credentials)
-        } catch (error: Exception) {
-            invalidate(credentials)
-            throw error
-        } finally {
-            runCatching { share.close() }
+        var attempt = 0
+        while (true) {
+            try {
+                val share = shareFor(uri)
+                return block(share, credentials)
+            } catch (error: Exception) {
+                invalidate(credentials)
+                if (retry && attempt++ == 0) continue
+                throw error
+            }
         }
     }
 
