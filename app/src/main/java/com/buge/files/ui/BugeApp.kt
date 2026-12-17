@@ -1372,6 +1372,21 @@ private fun BrowseScreen(
         onOpenDirectory(entry)
     }
     val scope = rememberCoroutineScope()
+    val clearSearchOnOpen: () -> Unit = {
+        if (searchActive) {
+            browseSearchText.setTextAndPlaceCursorAtEnd("")
+            viewModel.setSearchActive(false)
+            scope.launch { browseSearchState.animateToCollapsed() }
+        }
+    }
+    val openDirectoryFromMain: (FileEntry) -> Unit = { entry ->
+        clearSearchOnOpen()
+        openDirectoryAndSavePosition(entry)
+    }
+    val openFileFromMain: (FileEntry) -> Unit = { entry ->
+        clearSearchOnOpen()
+        onOpenFile(entry)
+    }
     var isRefreshing by remember { mutableStateOf(false) }
     val onPullRefresh: () -> Unit = {
         if (!isRefreshing) {
@@ -1556,7 +1571,7 @@ private fun BrowseScreen(
                 PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = onPullRefresh, modifier = Modifier.weight(1f)) {
                     LazyColumn(state = listState, modifier = Modifier.fillMaxSize().then(listDragSelectModifier), contentPadding = PaddingValues(horizontal = if (compact) 8.dp else 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 8.dp)) {
                         items(entries, key = { it.uri.toString() }) { entry ->
-                            FileListItem(entry, language, compact, isSelected(entry), selectionActive, openDirectoryAndSavePosition, onOpenFile, onToggleSelection, onInfo, showThumbnails = showThumbnails, thumbnailSource = viewModel::thumbnailSource, onNeedThumbnail = viewModel::loadThumbnail, thumbnailVersion = viewModel.thumbnailVersion, highlighted = highlightUri == entry.uri)
+                            FileListItem(entry, language, compact, isSelected(entry), selectionActive, openDirectoryFromMain, openFileFromMain, onToggleSelection, onInfo, showThumbnails = showThumbnails, thumbnailSource = viewModel::thumbnailSource, onNeedThumbnail = viewModel::loadThumbnail, thumbnailVersion = viewModel.thumbnailVersion, highlighted = highlightUri == entry.uri)
                         }
                     }
                 }
@@ -1564,7 +1579,7 @@ private fun BrowseScreen(
                 PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = onPullRefresh, modifier = Modifier.weight(1f)) {
                     LazyVerticalGrid(state = gridState, columns = GridCells.Adaptive(if (compact) 110.dp else 145.dp), contentPadding = PaddingValues(horizontal = if (compact) 8.dp else 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp), modifier = Modifier.fillMaxSize().then(gridDragSelectModifier)) {
                         items(entries, key = { it.uri.toString() }) { entry ->
-                            FileGridItem(entry, language, isSelected(entry), selectionActive, openDirectoryAndSavePosition, onOpenFile, onToggleSelection, onInfo, showThumbnails = showThumbnails, thumbnailSource = viewModel::thumbnailSource, onNeedThumbnail = viewModel::loadThumbnail, thumbnailVersion = viewModel.thumbnailVersion, highlighted = highlightUri == entry.uri)
+                            FileGridItem(entry, language, isSelected(entry), selectionActive, openDirectoryFromMain, openFileFromMain, onToggleSelection, onInfo, showThumbnails = showThumbnails, thumbnailSource = viewModel::thumbnailSource, onNeedThumbnail = viewModel::loadThumbnail, thumbnailVersion = viewModel.thumbnailVersion, highlighted = highlightUri == entry.uri)
                         }
                     }
                 }
