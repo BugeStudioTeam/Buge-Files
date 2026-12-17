@@ -17,6 +17,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.tween
@@ -2176,10 +2177,9 @@ private fun UpdateCheckDialog(
                 result.updateAvailable -> "available"
                 else -> "current"
             }
-            AnimatedContent(
+            Crossfade(
                 targetState = state,
-                transitionSpec = { fadeIn(tween(140)) togetherWith fadeOut(tween(100)) },
-                sizeTransform = null,
+                animationSpec = tween(140),
                 label = "updateCheckState"
             ) { currentState ->
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
