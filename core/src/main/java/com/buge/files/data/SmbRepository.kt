@@ -248,8 +248,14 @@ class SmbRepository(private val context: Context) {
 
     private class SmbFileInputStream(private val file: SmbFile) : FilterInputStream(file.inputStream) {
         override fun close() {
-            runCatching { super.close() }
-            runCatching { file.close() }
+            try {
+                super.close()
+            } catch (_: Exception) {
+            }
+            try {
+                file.close()
+            } catch (_: Exception) {
+            }
         }
     }
 
