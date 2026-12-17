@@ -398,10 +398,13 @@ fun BugeApp(
                             viewMode = settings.viewMode,
                             taskCount = tasks.size,
                             onToggleRootMenu = { showRootMenu = !showRootMenu },
-                            onSelectRoot = {
-                                if (dualPaneActive && viewModel.secondaryActive) viewModel.selectSecondaryRoot(it, reportFailure = true)
-                                else viewModel.selectRoot(it, reportFailure = true)
-                                showRootMenu = false
+                            onSelectRoot = { location ->
+                                val select = {
+                                    if (dualPaneActive && viewModel.secondaryActive) viewModel.selectSecondaryRoot(location, reportFailure = true)
+                                    else viewModel.selectRoot(location, reportFailure = true)
+                                    showRootMenu = false
+                                }
+                                if (SmbUri.isSmb(location.uri)) onRequestLocalNetwork { select() } else select()
                             },
                             onShowTasks = { showTasks = true },
                             onShowActions = { showActions = true },
