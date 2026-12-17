@@ -37,6 +37,7 @@ class MainActivity : ComponentActivity() {
     private var selectMode = false
     private var saveMode = false
     private var pendingLocalNetworkAction: (() -> Unit)? = null
+    private var localNetworkPromptChecked = false
 
     private val mediaReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -155,6 +156,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (!localNetworkPromptChecked && Build.VERSION.SDK_INT >= 37 && viewModel.roots.value.any { SmbUri.isSmb(it.uri) }) {
+            localNetworkPromptChecked = true
+            withLocalNetworkPermission { }
+        }
         viewModel.refreshShizuku()
         viewModel.refreshStorageRoots()
         viewModel.refresh()
