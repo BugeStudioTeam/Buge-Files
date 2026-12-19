@@ -1760,11 +1760,11 @@ private fun FileGlyph(icon: ImageVector, folder: Boolean, size: Dp = 30.dp, entr
         } else if (entry?.isDirectory == true) {
             packageIcon = withContext(Dispatchers.IO) { loadPackageFolderIcon(context, entry) }
         }
-        if (showThumbnails && entry?.isAudioFile() == true) {
+        if (showThumbnails && entry?.isAudioFile() == true && entry?.isThumbnailSafe() == true) {
             audioArt = loadAudioArtwork(context, entry, thumbnailFile)
         }
     }
-    val thumbnail = entry?.takeIf { showThumbnails && !it.isDirectory && (it.isImageFile() || it.isVideoFile()) }?.let { thumbnailFile }
+    val thumbnail = entry?.takeIf { showThumbnails && it.isThumbnailSafe() && (it.isImageFile() || it.isVideoFile()) }?.let { thumbnailFile }
     Surface(color = if (folder) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.tertiaryContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.size(size + 16.dp)) {
         Box(contentAlignment = Alignment.Center) {
             if (audioArt != null) {
