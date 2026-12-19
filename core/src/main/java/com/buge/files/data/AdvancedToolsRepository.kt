@@ -535,3 +535,17 @@ fun FileEntry.isVideoFile(): Boolean = mimeType.orEmpty().startsWith("video/") |
 fun FileEntry.isAudioFile(): Boolean = mimeType.orEmpty().startsWith("audio/") || extension in setOf("mp3", "wav", "flac", "aac", "ogg", "m4a", "opus", "wma")
 fun FileEntry.isZipContainer(): Boolean = extension in setOf("zip", "apk", "jar", "epub", "cbz", "7z", "rar", "tar", "gz", "tgz", "xz", "txz", "bz2", "tbz", "tbz2")
 fun FileEntry.isEditableText(): Boolean = mimeType.orEmpty().startsWith("text/") || extension in setOf("kt", "kts", "java", "xml", "json", "yaml", "yml", "properties", "gradle", "md", "txt", "csv", "html", "css", "js", "ts", "tsx", "jsx", "py", "sh", "sql", "c", "cpp", "h", "hpp", "go", "rs", "toml", "ini", "log")
+fun FileEntry.isThumbnailSafe(): Boolean {
+    if (isDirectory) return false
+    if (!isImageFile() && !isVideoFile() && !isAudioFile()) return false
+    if (isImageFile()) {
+        if (extension in setOf("tif", "tiff")) return false
+        if (size > 16L * 1024 * 1024) return false
+    }
+    return true
+}
+fun FileEntry.isSafeImagePreview(): Boolean {
+    if (!isImageFile()) return false
+    if (extension in setOf("tif", "tiff")) return false
+    return size <= 24L * 1024 * 1024
+}
