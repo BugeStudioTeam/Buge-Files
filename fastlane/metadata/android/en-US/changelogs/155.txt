@@ -1,0 +1,34 @@
+**3.72.92**
+
+**Added**
+- Open With
+- Open As
+- Allow setting as default archive or text preview app
+- Extraction functionality
+- Last visited highlight
+- Dual-pane mode
+- Swipe dual-pane mode
+- Shared codebase with other FM (BST.FM.lib)
+- Back to parent directory entry
+- Ability to exit the keyboard in the search menu without returning to the home screen, and to select files while searching
+- Sliding marquee to mitigate text truncation bugs
+- About window
+
+**Fixes**
+- Task list corresponding options not cleared after operations
+- VC 136 crashes with an ANR and Java trace when observing 102 MiB TIFFs
+- SMB connection timing out on Android 17
+- Refresh beam in Two-pan-Mode
+- File modification time changed when copying files
+- Root directory search functionality
+
+**Optimizations**
+- Improved interface UI
+
+**Contributors of this version:**
+- @cynex1068
+- @TobiasBBesemer
+- @0009-0009-1013-986X
+- @YourLocalAndroidNerd
+- @AndrzejKowalski9917
+- @glxguard
