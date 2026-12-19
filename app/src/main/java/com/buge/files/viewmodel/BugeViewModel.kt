@@ -1326,7 +1326,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openBuiltInTool(entry: FileEntry): Boolean = when {
         entry.isApkPackage() -> { inspectApk(entry); recordOpened(entry); true }
-        entry.isImageFile() -> { showImage(entry); true }
+        entry.isImageFile() -> showImage(entry)
         entry.isZipContainer() -> { openArchive(entry); recordOpened(entry); true }
         entry.isEditableText() -> { openTextEditor(entry); recordOpened(entry); true }
         else -> false
@@ -1386,15 +1386,13 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
     private val thumbnailCache = mutableMapOf<String, File>()
 
     fun thumbnailSource(entry: FileEntry): File? {
-        if (entry.isDirectory) return null
-        if (!entry.isImageFile() && !entry.isVideoFile() && !entry.isAudioFile()) return null
+        if (!entry.isThumbnailSafe()) return null
         if (needsMaterialize(entry)) return thumbnailCache[entry.uri.toString()]
         return entry.uri.path?.let(::File)
     }
 
     fun loadThumbnail(entry: FileEntry) {
-        if (entry.isDirectory) return
-        if (!entry.isImageFile() && !entry.isVideoFile() && !entry.isAudioFile()) return
+        if (!entry.isThumbnailSafe()) return
         if (!needsMaterialize(entry)) return
         val key = entry.uri.toString()
         if (thumbnailCache.containsKey(key)) return
@@ -1408,7 +1406,8 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
     var thumbnailVersion by mutableStateOf(0)
         private set
 
-    fun showImage(entry: FileEntry) {
+    fun showImage(entry: FileEntry): Boolean {
+        if (!entry.isSafeImagePreview()) return false
         recordOpened(entry)
         if (needsMaterialize(entry)) {
             viewModelScope.launch {
@@ -1418,6 +1417,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             imagePreview = entry
         }
+        return true
     }
 
     fun inspectApk(entry: FileEntry) {
