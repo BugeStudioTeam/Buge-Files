@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.documentfile.provider.DocumentFile
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -738,13 +739,15 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         secondaryLoadingJob = viewModelScope.launch {
             secondaryLoading = true
             val remote = SmbUri.isSmb(location.uri)
-            _secondaryEntries.value = runCatching {
+            _secondaryEntries.value = try {
                 if (remote) {
                     smbRepository.list(location.uri, sortOption, ascending, _settings.value.showHidden)
                 } else {
                     fileRepository.list(location.uri, sortOption, ascending, _settings.value.showHidden)
                 }
-            }.getOrElse { error ->
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
                 if (reportFailure) showMessage(if (remote) connectionMessage(error) else readFailureMessage(error))
                 emptyList()
             }
@@ -775,7 +778,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
             var lastPathAt = 0L
             var lastResultAt = 0L
             val liveResults = mutableListOf<FileEntry>()
-            val result = runCatching {
+            val result = try {
                 if (SmbUri.isSmb(root.uri)) {
                     smbRepository.search(root.uri, query, _settings.value.showHidden)
                 } else {
@@ -802,7 +805,9 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
                         isActive = { generation == searchGeneration }
                     )
                 }
-            }.getOrElse { error ->
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
                 if (generation == searchGeneration) showMessage(connectionMessage(error))
                 emptyList()
             }
@@ -1260,6 +1265,8 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
                 if (!destinationIsSmb && localEntries.isNotEmpty()) {
                     results += fileRepository.paste(content.copy(entries = localEntries), destination, onProgress)
                 }
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Throwable) {
                 notifierFailure = error.message
             }
@@ -1276,12 +1283,12 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
                 copyProgressNotifier.finish(result.success, language.t(if (result.success) "transfer_complete" else "transfer_failed"), result.message)
             }
             showMessage(result.message)
-            when {
-                !result.success -> updateTask(task.id) { it.copy(state = TaskState.FAILED, detail = result.message) }
-                task.type == TaskType.MOVE -> removeTask(task.id)
-                else -> updateTask(task.id) { it.copy(state = TaskState.COMPLETED, runs = it.runs + 1, detail = result.message) }
+            if (result.success) {
+                removeTask(task.id)
+                refreshDestination(destination)
+            } else {
+                updateTask(task.id) { it.copy(state = TaskState.FAILED, detail = result.message) }
             }
-            if (result.success) refreshDestination(destination)
         }
     }
 
@@ -1541,13 +1548,15 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         loadingJob = viewModelScope.launch {
             isLoading = true
             val remote = SmbUri.isSmb(location.uri)
-            _entries.value = runCatching {
+            _entries.value = try {
                 if (remote) {
                     smbRepository.list(location.uri, sortOption, ascending, _settings.value.showHidden)
                 } else {
                     fileRepository.list(location.uri, sortOption, ascending, _settings.value.showHidden)
                 }
-            }.getOrElse { error ->
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
                 if (reportFailure) showMessage(if (remote) connectionMessage(error) else readFailureMessage(error))
                 emptyList()
             }
