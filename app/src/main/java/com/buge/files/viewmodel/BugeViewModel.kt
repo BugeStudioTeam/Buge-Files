@@ -1324,7 +1324,13 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         fileInfoLoading = true
         fileInfoJob?.cancel()
         fileInfoJob = viewModelScope.launch {
-            val info = runCatching { fileRepository.info(entry) }.getOrNull()
+            val info = try {
+                fileRepository.info(entry)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Throwable) {
+                null
+            }
             if (pendingInfo?.uri == entry.uri) {
                 fileInfo = info
                 fileInfoLoading = false
