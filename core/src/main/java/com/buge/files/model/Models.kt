@@ -94,6 +94,36 @@ data class FileEntry(
     val extension: String get() = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
 }
 
+data class FileInfo(
+    val entry: FileEntry,
+    val fullPath: String?,
+    val canonicalPath: String?,
+    val parentPath: String?,
+    val uriText: String,
+    val scheme: String,
+    val mimeType: String?,
+    val extension: String,
+    val exactSize: Long,
+    val directoryDepth: Int? = null,
+    val folderCount: Int? = null,
+    val totalSize: Long? = null,
+    val readable: Boolean? = null,
+    val writable: Boolean? = null,
+    val executable: Boolean? = null,
+    val hidden: Boolean? = null,
+    val permissions: String? = null,
+    val ownerId: Int? = null,
+    val groupId: Int? = null,
+    val inode: Long? = null,
+    val device: Long? = null,
+    val links: Int? = null,
+    val blockSize: Long? = null,
+    val blocks: Long? = null,
+    val modifiedMillis: Long = entry.lastModified,
+    val accessedMillis: Long? = null,
+    val changedMillis: Long? = null
+)
+
 @Immutable
 data class StorageBreakdown(
     val documents: Long = 0,
