@@ -117,7 +117,7 @@ data class FileInfo(
     val groupId: Int? = null,
     val inode: Long? = null,
     val device: Long? = null,
-    val links: Int? = null,
+    val links: Long? = null,
     val blockSize: Long? = null,
     val blocks: Long? = null,
     val modifiedMillis: Long = entry.lastModified,
