@@ -3198,7 +3198,8 @@ private fun FileDetailsSheet(file: FileEntry, language: AppLanguage, details: Fi
                     Text("Advanced information", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.height(6.dp))
                     DetailLine("Exact size", "${info.exactSize} B")
-                    if (info.totalSize != null) DetailLine("Total size", "${info.totalSize} B (${formatBytes(info.totalSize)})")
+                    val totalSize = info.totalSize
+                    if (totalSize != null) DetailLine("Total size", "$totalSize B (${formatBytes(totalSize)})")
                     if (info.fileCount != null) DetailLine("Files", info.fileCount.toString())
                     if (info.folderCount != null) DetailLine("Subfolders", info.folderCount.toString())
                     DetailLine("Permissions", info.permissions ?: "—")
@@ -3215,8 +3216,10 @@ private fun FileDetailsSheet(file: FileEntry, language: AppLanguage, details: Fi
                     if (info.links != null) DetailLine("Links", info.links.toString())
                     if (info.blockSize != null) DetailLine("Block size", "${info.blockSize} B")
                     if (info.blocks != null) DetailLine("Blocks", info.blocks.toString())
-                    if (info.accessedMillis != null) DetailLine("Accessed", formatDate(info.accessedMillis))
-                    if (info.changedMillis != null) DetailLine("Changed", formatDate(info.changedMillis))
+                    val accessedMillis = info.accessedMillis
+                    if (accessedMillis != null) DetailLine("Accessed", formatDate(accessedMillis))
+                    val changedMillis = info.changedMillis
+                    if (changedMillis != null) DetailLine("Changed", formatDate(changedMillis))
                 }
             }
             Spacer(Modifier.height(18.dp)); FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
