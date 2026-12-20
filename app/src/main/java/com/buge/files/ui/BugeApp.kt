@@ -14,7 +14,6 @@ import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.SystemClock
-import android.widget.MediaController
 import android.widget.Toast
 import android.widget.VideoView
 import androidx.activity.compose.BackHandler
@@ -41,10 +40,11 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -130,6 +130,9 @@ import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.Pending
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Redo
+import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.Undo
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Security
@@ -218,6 +221,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
@@ -237,11 +241,16 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -865,7 +874,16 @@ fun BugeApp(
             )
         }
         viewModel.editorTarget?.let { file ->
-            CodeEditorScreen(file = file, content = viewModel.editorText, loading = viewModel.editorLoading, language = language, onContentChange = viewModel::updateEditorText, onSave = viewModel::saveEditor, onDismiss = viewModel::dismissEditor)
+            CodeEditorScreen(
+                file = file,
+                content = viewModel.editorText,
+                loading = viewModel.editorLoading,
+                language = language,
+                onContentChange = viewModel::updateEditorText,
+                onSave = viewModel::saveEditor,
+                onSaveAs = viewModel::saveEditorAs,
+                onDismiss = viewModel::dismissEditor
+            )
         }
         viewModel.imagePreview?.let { file ->
             ImageViewerScreen(
@@ -3389,64 +3407,244 @@ private fun SignatureDialog(title: String, signatures: List<String>, language: A
 }
 
 @Composable
-private fun CodeEditorScreen(file: FileEntry, content: String, loading: Boolean, language: AppLanguage, onContentChange: (String) -> Unit, onSave: () -> Unit, onDismiss: () -> Unit) {
+private fun CodeEditorScreen(file: FileEntry, content: String, loading: Boolean, language: AppLanguage, onContentChange: (String) -> Unit, onSave: () -> Unit, onSaveAs: (String) -> Unit, onDismiss: () -> Unit) {
+    var undoStack by remember(file.uri) { mutableStateOf<List<String>>(emptyList()) }
+    var redoStack by remember(file.uri) { mutableStateOf<List<String>>(emptyList()) }
+    var showSearch by remember(file.uri) { mutableStateOf(false) }
+    var searchQuery by remember(file.uri) { mutableStateOf("") }
+    var showMore by remember { mutableStateOf(false) }
+    var showSaveAs by remember { mutableStateOf(false) }
+    var selectedFormat by remember(file.uri) { mutableStateOf(detectEditorFormat(file)) }
+    var fontScale by remember(file.uri) { mutableStateOf(1f) }
+    fun applyEdit(value: String) {
+        if (value == content) return
+        undoStack = (undoStack + content).takeLast(100)
+        redoStack = emptyList()
+        onContentChange(value)
+    }
+    fun undo() {
+        val previous = undoStack.lastOrNull() ?: return
+        undoStack = undoStack.dropLast(1)
+        redoStack = redoStack + content
+        onContentChange(previous)
+    }
+    fun redo() {
+        val next = redoStack.lastOrNull() ?: return
+        redoStack = redoStack.dropLast(1)
+        undoStack = undoStack + content
+        onContentChange(next)
+    }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(modifier = Modifier.fillMaxSize().imePadding(), color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.fillMaxSize()) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 4.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, language.t("close")) }
-                    Column(Modifier.weight(1f)) {
+                    Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
                         Text(file.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${codeLanguage(file)} · ${content.count { it == '\n' } + 1} ${language.t("lines")}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("$selectedFormat · ${content.count { it == '\n' } + 1} ${language.t("lines")}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    FilledTonalButton(onClick = onSave, enabled = !loading) { Text(language.t("save")) }
+                    IconButton(onClick = ::undo, enabled = undoStack.isNotEmpty()) { Icon(Icons.Outlined.Undo, "Undo") }
+                    IconButton(onClick = ::redo, enabled = redoStack.isNotEmpty()) { Icon(Icons.Outlined.Redo, "Redo") }
+                    IconButton(onClick = onSave, enabled = !loading) { Icon(Icons.Outlined.Save, language.t("save")) }
+                    IconButton(onClick = { showSearch = !showSearch }) { Icon(Icons.Outlined.Search, "Search") }
+                    Box {
+                        IconButton(onClick = { showMore = true }) { Icon(Icons.Outlined.MoreVert, language.t("more")) }
+                        DropdownMenu(expanded = showMore, onDismissRequest = { showMore = false }) {
+                            DropdownMenuItem(
+                                text = { Text(language.t("save")) },
+                                leadingIcon = { Icon(Icons.Outlined.Save, null) },
+                                onClick = { showMore = false; onSave() }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Save as…") },
+                                leadingIcon = { Icon(Icons.Outlined.Save, null) },
+                                onClick = { showMore = false; showSaveAs = true }
+                            )
+                            HorizontalDivider()
+                            Text("Format", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                            editorFormats.forEach { format ->
+                                DropdownMenuItem(
+                                    text = { Text(format) },
+                                    leadingIcon = if (format == selectedFormat) ({ Icon(Icons.Outlined.Check, null) }) else null,
+                                    onClick = { selectedFormat = format; showMore = false }
+                                )
+                            }
+                        }
+                    }
+                }
+                if (showSearch) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            label = { Text("Search") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        val matches = if (searchQuery.isBlank()) 0 else Regex(Regex.escape(searchQuery), RegexOption.IGNORE_CASE).findAll(content).count()
+                        Text(if (searchQuery.isBlank()) "" else "$matches matches", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 8.dp))
+                        IconButton(onClick = { showSearch = false; searchQuery = "" }) { Icon(Icons.Outlined.Close, null) }
+                    }
                 }
                 if (loading) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { androidx.compose.material3.CircularProgressIndicator() }
                 } else {
-                    val editorStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 14.sp, lineHeight = 20.sp, color = MaterialTheme.colorScheme.onSurface)
-                    val gutterStyle = editorStyle.copy(fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val editorStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = (14f * fontScale).sp, lineHeight = (20f * fontScale).sp, color = MaterialTheme.colorScheme.onSurface)
+                    val gutterStyle = editorStyle.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val logicalLines = (content.count { it == '\n' } + 1).coerceAtLeast(1)
-                    var gutterText by remember { mutableStateOf((1..logicalLines).joinToString("\n")) }
-                    val editorScroll = rememberScrollState()
-                    Row(
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp).verticalScroll(editorScroll)
-                    ) {
-                        Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.width(64.dp)) {
-                            Text(
-                                text = gutterText,
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 16.dp),
-                                textAlign = TextAlign.End,
-                                style = gutterStyle
-                            )
+                    val gutterText = (1..logicalLines).joinToString("\n")
+                    val verticalScroll = rememberScrollState()
+                    val horizontalScroll = rememberScrollState()
+                    val keywordColor = MaterialTheme.colorScheme.primary
+                    val stringColor = MaterialTheme.colorScheme.tertiary
+                    val numberColor = MaterialTheme.colorScheme.secondary
+                    val commentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    val tagColor = MaterialTheme.colorScheme.primary
+                    val syntaxColors = EditorSyntaxColors(keywordColor, stringColor, numberColor, commentColor, tagColor)
+                    val visualTransformation = remember(selectedFormat, keywordColor, stringColor, numberColor, commentColor, tagColor) {
+                        VisualTransformation { annotated ->
+                            TransformedText(highlightEditorText(annotated.text, selectedFormat, syntaxColors), OffsetMapping.Identity)
                         }
-                        Spacer(Modifier.width(8.dp))
-                        BasicTextField(
-                            value = content,
-                            onValueChange = onContentChange,
-                            modifier = Modifier.weight(1f),
-                            textStyle = editorStyle,
-                            singleLine = false,
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            onTextLayout = { layout ->
-                                val updated = buildGutterText(layout, content)
-                                if (updated != gutterText) gutterText = updated
-                            },
-                            decorationBox = { innerTextField ->
-                                Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 16.dp)) {
-                                    if (content.isEmpty()) Text(language.t("code_editor"), style = editorStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    innerTextField()
+                    }
+                    BoxWithConstraints(Modifier.fillMaxSize()) {
+                        val lineDigits = logicalLines.toString().length.coerceAtLeast(1)
+                        val gutterWidth = (28.dp + (lineDigits * 8f * fontScale).dp).coerceAtLeast(48.dp)
+                        val editorMinWidth = (maxWidth - gutterWidth - 24.dp).coerceAtLeast(120.dp)
+                        Row(
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp)
+                                .pointerInput(Unit) {
+                                    awaitEachGesture {
+                                        awaitFirstDown(requireUnconsumed = false)
+                                        var pressed = true
+                                        while (pressed) {
+                                            val event = awaitPointerEvent()
+                                            if (event.changes.size > 1) {
+                                                val zoom = event.calculateZoom()
+                                                if (zoom != 1f) {
+                                                    fontScale = (fontScale * zoom).coerceIn(0.7f, 2.5f)
+                                                    event.changes.forEach { it.consume() }
+                                                }
+                                            }
+                                            pressed = event.changes.any { it.pressed }
+                                        }
+                                    }
                                 }
+                                .verticalScroll(verticalScroll)
+                        ) {
+                            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.width(gutterWidth)) {
+                                Text(
+                                    text = gutterText,
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 16.dp),
+                                    textAlign = TextAlign.End,
+                                    style = gutterStyle
+                                )
                             }
-                        )
+                            Spacer(Modifier.width(8.dp))
+                            Box(
+                                modifier = Modifier.weight(1f).background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(16.dp)).horizontalScroll(horizontalScroll)
+                            ) {
+                                BasicTextField(
+                                    value = content,
+                                    onValueChange = { applyEdit(it) },
+                                    modifier = Modifier.widthIn(min = editorMinWidth).padding(horizontal = 16.dp, vertical = 16.dp),
+                                    textStyle = editorStyle,
+                                    singleLine = false,
+                                    visualTransformation = visualTransformation,
+                                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                    decorationBox = { innerTextField ->
+                                        Box {
+                                            if (content.isEmpty()) Text(language.t("code_editor"), style = editorStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            innerTextField()
+                                        }
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
     }
+    if (showSaveAs) {
+        NameDialog(
+            title = "Save as",
+            hint = language.t("file_name"),
+            language = language,
+            initialValue = file.name,
+            confirmLabel = language.t("save"),
+            onDismiss = { showSaveAs = false }
+        ) { name ->
+            onSaveAs(name)
+            showSaveAs = false
+        }
+    }
+}
+
+private val editorFormats = listOf("Text", "Markdown", "HTML", "XML", "JSON", "Kotlin", "Java", "Python", "JavaScript", "TypeScript", "CSS", "SQL", "C/C++")
+
+private data class EditorSyntaxColors(val keyword: Color, val string: Color, val number: Color, val comment: Color, val tag: Color)
+
+private fun detectEditorFormat(file: FileEntry): String = when (file.extension) {
+    "md", "markdown" -> "Markdown"
+    "html", "htm" -> "HTML"
+    "xml" -> "XML"
+    "json" -> "JSON"
+    "kt", "kts" -> "Kotlin"
+    "java" -> "Java"
+    "py" -> "Python"
+    "js", "jsx" -> "JavaScript"
+    "ts", "tsx" -> "TypeScript"
+    "css" -> "CSS"
+    "sql" -> "SQL"
+    "c", "cpp", "h", "hpp" -> "C/C++"
+    else -> "Text"
+}
+
+private fun highlightEditorText(text: String, format: String, colors: EditorSyntaxColors): AnnotatedString {
+    if (format == "Text" || text.isEmpty() || text.length > 250_000) return AnnotatedString(text)
+    val builder = AnnotatedString.Builder().apply { append(text) }
+    fun style(regex: Regex, color: Color) {
+        regex.findAll(text).forEach { match ->
+            builder.addStyle(SpanStyle(color = color), match.range.first, match.range.last + 1)
+        }
+    }
+    val keywordSets = when (format) {
+        "Kotlin" -> "if|else|when|for|while|do|return|break|continue|try|catch|finally|throw|class|object|interface|fun|val|var|true|false|null|this|super|import|package|public|private|protected|internal|open|abstract|final|override|data|sealed|enum|companion|init|constructor|is|in|as|by|out"
+        "Java" -> "if|else|for|while|do|return|break|continue|try|catch|finally|throw|class|interface|enum|public|private|protected|static|final|abstract|void|new|this|super|import|package|extends|implements|true|false|null|int|long|float|double|boolean|char|byte|short"
+        "Python" -> "if|elif|else|for|while|def|class|return|break|continue|try|except|finally|raise|import|from|as|in|is|not|and|or|None|True|False|lambda|with|yield|pass|global|nonlocal"
+        "JavaScript", "TypeScript" -> "if|else|for|while|do|return|break|continue|try|catch|finally|throw|class|function|const|let|var|new|this|super|import|export|from|default|async|await|true|false|null|undefined|interface|type|enum|extends|implements"
+        "C/C++" -> "if|else|for|while|do|return|break|continue|switch|case|default|class|struct|enum|public|private|protected|static|const|void|int|long|float|double|char|bool|auto|new|delete|try|catch|throw|include|define|using|namespace|true|false|nullptr"
+        "CSS" -> "important|media|keyframes|import|from|to|and|not|only|supports"
+        "SQL" -> "select|from|where|insert|into|values|update|set|delete|create|table|alter|drop|index|join|left|right|inner|outer|on|group|by|order|having|limit|offset|and|or|not|null|as|distinct|union|primary|key|foreign|references"
+        else -> ""
+    }
+    if (keywordSets.isNotEmpty()) style(Regex("\\b(?:$keywordSets)\\b"), colors.keyword)
+    if (format == "HTML" || format == "XML") {
+        style(Regex("<!--[\\s\\S]*?-->"), colors.comment)
+        style(Regex("</?[^>]+>"), colors.tag)
+    }
+    if (format == "Markdown") {
+        style(Regex("(?m)^#{1,6}.*$"), colors.keyword)
+        style(Regex("\\*\\*[^*]+\\*\\*"), colors.keyword)
+        style(Regex("`[^`]+`"), colors.string)
+        style(Regex("\\[[^\\]]+\\]\\([^)]+\\)"), colors.tag)
+    }
+    if (format != "HTML" && format != "XML" && format != "Markdown") {
+        style(Regex("\\b\\d+(?:\\.\\d+)?\\b"), colors.number)
+    }
+    if (format != "HTML" && format != "XML" && format != "Markdown") {
+        style(Regex("\"(?:\\\\.|[^\"\\\\])*\""), colors.string)
+        style(Regex("'(?:\\\\.|[^'\\\\])*'"), colors.string)
+        style(Regex("//[^\\n]*"), colors.comment)
+        style(Regex("/\\*[\\s\\S]*?\\*/"), colors.comment)
+    }
+    return builder.toAnnotatedString()
 }
 
 private fun buildGutterText(layout: TextLayoutResult, content: String): String {
@@ -3475,11 +3673,34 @@ private fun ImageViewerScreen(file: FileEntry, language: AppLanguage, position: 
                     model = file.uri,
                     contentDescription = file.name,
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize().pointerInput(Unit) {
-                        detectTransformGestures { _, pan, zoom, _ ->
-                            val newScale = (scale * zoom).coerceIn(1f, 5f)
-                            scale = newScale
-                            offset = if (newScale == 1f) Offset.Zero else offset + pan
+                    modifier = Modifier.fillMaxSize().pointerInput(file.uri) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            var totalPan = Offset.Zero
+                            var zoomed = false
+                            var pressed = true
+                            while (pressed) {
+                                val event = awaitPointerEvent()
+                                val zoom = event.calculateZoom()
+                                val pan = event.calculatePan()
+                                if (event.changes.size > 1 || zoom != 1f) {
+                                    zoomed = true
+                                    val newScale = (scale * zoom).coerceIn(1f, 5f)
+                                    scale = newScale
+                                    offset = if (newScale <= 1f) Offset.Zero else offset + pan
+                                } else if (scale > 1f) {
+                                    offset += pan
+                                } else {
+                                    totalPan += pan
+                                }
+                                event.changes.forEach { it.consume() }
+                                pressed = event.changes.any { it.pressed }
+                            }
+                            if (!zoomed && scale <= 1f) {
+                                val threshold = 72.dp.toPx()
+                                if (totalPan.x < -threshold) onNext()
+                                else if (totalPan.x > threshold) onPrevious()
+                            }
                         }
                     }.graphicsLayer(scaleX = scale, scaleY = scale, translationX = offset.x, translationY = offset.y)
                 )
@@ -3512,6 +3733,55 @@ private fun ImageViewerScreen(file: FileEntry, language: AppLanguage, position: 
 }
 
 @Composable
+private fun WavyProgressSlider(progress: Float, onProgressChange: (Float) -> Unit, enabled: Boolean, modifier: Modifier = Modifier) {
+    val fraction = progress.coerceIn(0f, 1f)
+    val activeColor = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+    val trackColor = Color.White.copy(alpha = 0.28f)
+    Canvas(
+        modifier
+            .height(40.dp)
+            .fillMaxWidth()
+            .pointerInput(enabled) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    if (enabled) onProgressChange((down.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f))
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull() ?: break
+                        if (enabled) onProgressChange((change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f))
+                        change.consume()
+                        if (!change.pressed) break
+                    }
+                }
+            }
+    ) {
+        val width = size.width
+        val centerY = size.height / 2f
+        val amplitude = 3.dp.toPx()
+        val wavelength = 18.dp.toPx().coerceAtLeast(1f)
+        val stroke = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
+        fun wavePath(maxX: Float): Path {
+            val path = Path()
+            if (maxX <= 0f) return path
+            val step = 3f
+            path.moveTo(0f, centerY)
+            var x = 0f
+            while (x < maxX) {
+                x = (x + step).coerceAtMost(maxX)
+                val y = centerY + kotlin.math.sin(x / wavelength * 2f * Math.PI.toFloat()) * amplitude
+                path.lineTo(x, y)
+            }
+            return path
+        }
+        drawPath(wavePath(width), color = trackColor, style = stroke)
+        val thumbX = width * fraction
+        if (thumbX > 0f) drawPath(wavePath(thumbX), color = activeColor, style = stroke)
+        drawCircle(activeColor, radius = 8.dp.toPx(), center = Offset(thumbX, centerY))
+        drawCircle(Color.White, radius = 4.dp.toPx(), center = Offset(thumbX, centerY))
+    }
+}
+
+@Composable
 private fun MediaViewerScreen(file: FileEntry, language: AppLanguage, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val isVideo = file.isVideoFile()
@@ -3520,25 +3790,86 @@ private fun MediaViewerScreen(file: FileEntry, language: AppLanguage, onDismiss:
             Box(Modifier.fillMaxSize()) {
                 if (isVideo) {
                     var videoView by remember(file.uri) { mutableStateOf<VideoView?>(null) }
+                    var videoPlaying by remember(file.uri) { mutableStateOf(false) }
+                    var videoPrepared by remember(file.uri) { mutableStateOf(false) }
+                    var videoDuration by remember(file.uri) { mutableLongStateOf(0L) }
+                    var videoPosition by remember(file.uri) { mutableLongStateOf(0L) }
                     DisposableEffect(file.uri) {
                         onDispose { runCatching { videoView?.stopPlayback() } }
+                    }
+                    LaunchedEffect(videoPlaying) {
+                        while (videoPlaying) {
+                            videoPosition = runCatching { videoView?.currentPosition?.toLong() ?: 0L }.getOrDefault(0L)
+                            delay(250)
+                        }
                     }
                     AndroidView(
                         modifier = Modifier.fillMaxSize(),
                         factory = { ctx ->
                             VideoView(ctx).apply {
-                                val controller = MediaController(ctx)
-                                controller.setAnchorView(this)
-                                setMediaController(controller)
+                                setOnPreparedListener { mp ->
+                                    videoDuration = mp.duration.toLong()
+                                    videoPrepared = true
+                                    mp.isLooping = false
+                                    start()
+                                    videoPlaying = true
+                                }
+                                setOnCompletionListener {
+                                    videoPlaying = false
+                                    videoPosition = videoDuration
+                                }
+                                setOnErrorListener { _, _, _ ->
+                                    videoPlaying = false
+                                    true
+                                }
                                 runCatching {
                                     if (file.uri.scheme == "file") setVideoPath(file.uri.path.orEmpty()) else setVideoURI(file.uri)
-                                    setOnPreparedListener { it.isLooping = false; start() }
                                 }
                                 videoView = this
                             }
                         },
                         update = { view -> videoView = view }
                     )
+                    Surface(
+                        color = Color(0x99000000),
+                        shape = RoundedCornerShape(22.dp),
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 20.dp).fillMaxWidth()
+                    ) {
+                        Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    onClick = {
+                                        val view = videoView ?: return@IconButton
+                                        if (!videoPrepared) return@IconButton
+                                        if (view.isPlaying) {
+                                            view.pause()
+                                            videoPlaying = false
+                                        } else {
+                                            view.start()
+                                            videoPlaying = true
+                                        }
+                                    },
+                                    enabled = videoPrepared
+                                ) {
+                                    Icon(if (videoPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, if (videoPlaying) "Pause" else "Play", tint = Color.White, modifier = Modifier.size(32.dp))
+                                }
+                                WavyProgressSlider(
+                                    progress = if (videoDuration > 0L) videoPosition.toFloat() / videoDuration.toFloat() else 0f,
+                                    onProgressChange = { fraction ->
+                                        if (videoPrepared && videoDuration > 0L) {
+                                            val target = (fraction * videoDuration).toLong()
+                                            videoPosition = target
+                                            runCatching { videoView?.seekTo(target.toInt()) }
+                                        }
+                                    },
+                                    enabled = videoPrepared,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text("${formatDuration(videoPosition)} / ${formatDuration(videoDuration)}", color = Color.White, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
                 } else {
                     var player by remember(file.uri) { mutableStateOf<MediaPlayer?>(null) }
                     var playing by remember(file.uri) { mutableStateOf(false) }
@@ -3608,13 +3939,14 @@ private fun MediaViewerScreen(file: FileEntry, language: AppLanguage, onDismiss:
                             Icon(if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, if (playing) "Pause" else "Play", modifier = Modifier.size(38.dp))
                         }
                         Spacer(Modifier.height(24.dp))
-                        Slider(
-                            value = position.toFloat().coerceIn(0f, max(1f, duration.toFloat())),
-                            onValueChange = { value ->
-                                position = value.toLong()
-                                runCatching { player?.seekTo(position.toInt()) }
+                        WavyProgressSlider(
+                            progress = if (duration > 0L) position.toFloat() / duration.toFloat() else 0f,
+                            onProgressChange = { fraction ->
+                                if (prepared && duration > 0L) {
+                                    position = (fraction * duration).toLong()
+                                    runCatching { player?.seekTo(position.toInt()) }
+                                }
                             },
-                            valueRange = 0f..max(1f, duration.toFloat()),
                             enabled = prepared,
                             modifier = Modifier.fillMaxWidth()
                         )
