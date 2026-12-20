@@ -212,6 +212,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
@@ -891,6 +892,7 @@ fun BugeApp(
                 language = language,
                 position = viewModel.imageIndex,
                 count = viewModel.imageSiblings.size,
+                direction = viewModel.imageDirection,
                 onPrevious = { viewModel.showAdjacentImage(-1) },
                 onNext = { viewModel.showAdjacentImage(1) },
                 onShare = { onShareFiles(listOf(file)) },
@@ -3194,8 +3196,8 @@ private fun SmbConnectionDialog(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FileDetailsSheet(file: FileEntry, language: AppLanguage, details: FileInfo?, loading: Boolean, onDismiss: () -> Unit, onOpen: () -> Unit, onOpenTool: () -> Unit, onChecksum: () -> Unit, onShare: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 28.dp)) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)) {
+        Column(Modifier.fillMaxWidth().heightIn(max = 500.dp).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 28.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) { FileGlyph(iconFor(file), file.isDirectory, 34.dp, entry = file); Spacer(Modifier.width(14.dp)); Column(Modifier.weight(1f)) { Text(file.name, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis); Text(if (file.isDirectory) language.t("folder") else file.mimeType.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant) } }
             Spacer(Modifier.height(20.dp))
             if (loading) {
@@ -3414,6 +3416,7 @@ private fun CodeEditorScreen(file: FileEntry, content: String, loading: Boolean,
     var searchQuery by remember(file.uri) { mutableStateOf("") }
     var showMore by remember { mutableStateOf(false) }
     var showSaveAs by remember { mutableStateOf(false) }
+    var showFormatDialog by remember { mutableStateOf(false) }
     var selectedFormat by remember(file.uri) { mutableStateOf(detectEditorFormat(file)) }
     var fontScale by remember(file.uri) { mutableStateOf(1f) }
     fun applyEdit(value: String) {
@@ -3464,14 +3467,12 @@ private fun CodeEditorScreen(file: FileEntry, content: String, loading: Boolean,
                                 onClick = { showMore = false; showSaveAs = true }
                             )
                             HorizontalDivider()
-                            Text("Format", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-                            editorFormats.forEach { format ->
-                                DropdownMenuItem(
-                                    text = { Text(format) },
-                                    leadingIcon = if (format == selectedFormat) ({ Icon(Icons.Outlined.Check, null) }) else null,
-                                    onClick = { selectedFormat = format; showMore = false }
-                                )
-                            }
+                            DropdownMenuItem(
+                                text = { Text("Format") },
+                                leadingIcon = { Icon(Icons.Outlined.Code, null) },
+                                trailingIcon = { Text(selectedFormat, style = MaterialTheme.typography.labelMedium) },
+                                onClick = { showMore = false; showFormatDialog = true }
+                            )
                         }
                     }
                 }
@@ -3542,17 +3543,24 @@ private fun CodeEditorScreen(file: FileEntry, content: String, loading: Boolean,
                                 }
                                 .verticalScroll(verticalScroll)
                         ) {
-                            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.width(gutterWidth)) {
-                                Text(
-                                    text = gutterText,
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 16.dp),
-                                    textAlign = TextAlign.End,
-                                    style = gutterStyle
-                                )
-                            }
-                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = gutterText,
+                                modifier = Modifier.width(gutterWidth).padding(horizontal = 8.dp, vertical = 16.dp),
+                                textAlign = TextAlign.End,
+                                style = gutterStyle
+                            )
+                            val dividerColor = MaterialTheme.colorScheme.outlineVariant
                             Box(
-                                modifier = Modifier.weight(1f).background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(16.dp)).horizontalScroll(horizontalScroll)
+                                modifier = Modifier.weight(1f)
+                                    .drawBehind {
+                                        drawLine(
+                                            color = dividerColor,
+                                            start = Offset(0f, 0f),
+                                            end = Offset(0f, size.height),
+                                            strokeWidth = 1.dp.toPx()
+                                        )
+                                    }
+                                    .horizontalScroll(horizontalScroll)
                             ) {
                                 BasicTextField(
                                     value = content,
@@ -3575,6 +3583,24 @@ private fun CodeEditorScreen(file: FileEntry, content: String, loading: Boolean,
                 }
             }
         }
+    }
+    if (showFormatDialog) {
+        AlertDialog(
+            onDismissRequest = { showFormatDialog = false },
+            title = { Text("Format") },
+            text = {
+                Column {
+                    editorFormats.forEach { format ->
+                        AppearanceOptionRow(
+                            label = format,
+                            selected = selectedFormat == format,
+                            onSelect = { selectedFormat = format }
+                        )
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showFormatDialog = false }) { Text(language.t("done")) } }
+        )
     }
     if (showSaveAs) {
         NameDialog(
@@ -3666,11 +3692,22 @@ private fun buildGutterText(layout: TextLayoutResult, content: String): String {
 }
 
 @Composable
-private fun ImageViewerScreen(file: FileEntry, language: AppLanguage, position: Int, count: Int, onPrevious: () -> Unit, onNext: () -> Unit, onShare: () -> Unit, onDismiss: () -> Unit) {
+private fun ImageViewerScreen(file: FileEntry, language: AppLanguage, position: Int, count: Int, direction: Int, onPrevious: () -> Unit, onNext: () -> Unit, onShare: () -> Unit, onDismiss: () -> Unit) {
     var scale by remember(file.uri) { mutableStateOf(1f) }
     var offset by remember(file.uri) { mutableStateOf(Offset.Zero) }
     val hasPrevious = position > 0
     val hasNext = position >= 0 && position + 1 < count
+    val density = LocalDensity.current
+    val screenWidthPx = with(density) { LocalConfiguration.current.screenWidthDp.dp.toPx() }
+    val entrySlide = remember { Animatable(0f) }
+    LaunchedEffect(file.uri, direction) {
+        if (direction == 0) {
+            entrySlide.snapTo(0f)
+        } else {
+            entrySlide.snapTo(if (direction > 0) screenWidthPx * 0.32f else -screenWidthPx * 0.32f)
+            entrySlide.animateTo(0f, tween(200))
+        }
+    }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF0E0D10)) {
             Box(Modifier.fillMaxSize()) {
@@ -3707,7 +3744,7 @@ private fun ImageViewerScreen(file: FileEntry, language: AppLanguage, position: 
                                 else if (totalPan.x > threshold) onPrevious()
                             }
                         }
-                    }.graphicsLayer(scaleX = scale, scaleY = scale, translationX = offset.x, translationY = offset.y)
+                    }.graphicsLayer(scaleX = scale, scaleY = scale, translationX = offset.x + entrySlide.value, translationY = offset.y)
                 )
                 IconButton(
                     onClick = onPrevious,
@@ -3727,7 +3764,14 @@ private fun ImageViewerScreen(file: FileEntry, language: AppLanguage, position: 
                     Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, language.t("close"), tint = Color.White) }
                         Text(file.name, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { scale = 1f; offset = Offset.Zero }) { Text("1×", color = Color.White) }
+                        TextButton(onClick = {
+                            scale = when {
+                                scale < 1.5f -> 2f
+                                scale < 2.5f -> 3f
+                                else -> 1f
+                            }
+                            if (scale == 1f) offset = Offset.Zero
+                        }) { Text("${kotlin.math.round(scale).toInt()}×", color = Color.White) }
                         IconButton(onClick = onShare) { Icon(Icons.Outlined.Share, language.t("share"), tint = Color.White) }
                     }
                 }
@@ -3858,15 +3902,16 @@ private fun MediaViewerScreen(file: FileEntry, language: AppLanguage, onDismiss:
                                 ) {
                                     Icon(if (videoPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, if (videoPlaying) "Pause" else "Play", tint = Color.White, modifier = Modifier.size(32.dp))
                                 }
-                                WavyProgressSlider(
-                                    progress = if (videoDuration > 0L) videoPosition.toFloat() / videoDuration.toFloat() else 0f,
-                                    onProgressChange = { fraction ->
+                                Slider(
+                                    value = if (videoDuration > 0L) videoPosition.toFloat() / videoDuration.toFloat() else 0f,
+                                    onValueChange = { fraction ->
                                         if (videoPrepared && videoDuration > 0L) {
                                             val target = (fraction * videoDuration).toLong()
                                             videoPosition = target
                                             runCatching { videoView?.seekTo(target.toInt()) }
                                         }
                                     },
+                                    valueRange = 0f..1f,
                                     enabled = videoPrepared,
                                     modifier = Modifier.weight(1f)
                                 )
