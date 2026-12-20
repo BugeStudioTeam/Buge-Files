@@ -199,6 +199,8 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         private set
     var imageIndex by mutableStateOf(-1)
         private set
+    var imageDirection by mutableStateOf(0)
+        private set
     private var imageJob: Job? = null
     var mediaPreview by mutableStateOf<FileEntry?>(null)
         private set
@@ -1464,6 +1466,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun showImage(entry: FileEntry): Boolean {
         if (!entry.isSafeImagePreview()) return false
+        imageDirection = 0
         recordOpened(entry)
         val siblings = activeVisibleEntries().filter { !it.isDirectory && it.isSafeImagePreview() }
         val index = siblings.indexOfFirst { it.uri == entry.uri }
@@ -1474,6 +1477,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
     fun showAdjacentImage(offset: Int) {
         val targetIndex = imageIndex + offset
         if (targetIndex !in imageSiblings.indices) return
+        imageDirection = offset
         val target = imageSiblings[targetIndex]
         recordOpened(target)
         selectImage(target, imageSiblings, targetIndex)
@@ -1612,6 +1616,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         imagePreview = null
         imageSiblings = emptyList()
         imageIndex = -1
+        imageDirection = 0
     }
 
     fun dismissMedia() { mediaPreview = null }
