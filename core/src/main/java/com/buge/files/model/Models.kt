@@ -105,6 +105,7 @@ data class FileInfo(
     val extension: String,
     val exactSize: Long,
     val directoryDepth: Int? = null,
+    val fileCount: Int? = null,
     val folderCount: Int? = null,
     val totalSize: Long? = null,
     val readable: Boolean? = null,
