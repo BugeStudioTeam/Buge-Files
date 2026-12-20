@@ -372,7 +372,7 @@ class FileRepository(
                 links = stat?.st_nlink,
                 blockSize = stat?.st_blksize,
                 blocks = stat?.st_blocks,
-                modifiedMillis = (stat?.st_mtime ?: 0L) * 1000L,
+                modifiedMillis = stat?.st_mtime?.times(1000L) ?: entry.lastModified,
                 accessedMillis = stat?.let { it.st_atime * 1000L },
                 changedMillis = stat?.let { it.st_ctime * 1000L }
             )
