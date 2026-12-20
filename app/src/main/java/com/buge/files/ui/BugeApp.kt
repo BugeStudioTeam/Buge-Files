@@ -3508,8 +3508,13 @@ private fun CodeEditorScreen(file: FileEntry, content: String, loading: Boolean,
                     val tagColor = MaterialTheme.colorScheme.primary
                     val syntaxColors = EditorSyntaxColors(keywordColor, stringColor, numberColor, commentColor, tagColor)
                     val visualTransformation = remember(selectedFormat, keywordColor, stringColor, numberColor, commentColor, tagColor) {
-                        VisualTransformation { annotated ->
-                            TransformedText(highlightEditorText(annotated.text, selectedFormat, syntaxColors), OffsetMapping.Identity)
+                        object : VisualTransformation {
+                            override fun filter(text: AnnotatedString): TransformedText {
+                                return TransformedText(
+                                    highlightEditorText(text.text, selectedFormat, syntaxColors),
+                                    OffsetMapping.Identity
+                                )
+                            }
                         }
                     }
                     BoxWithConstraints(Modifier.fillMaxSize()) {
