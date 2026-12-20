@@ -195,6 +195,18 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         private set
     var imagePreview by mutableStateOf<FileEntry?>(null)
         private set
+    var imageSiblings by mutableStateOf<List<FileEntry>>(emptyList())
+        private set
+    var imageIndex by mutableStateOf(-1)
+        private set
+    private var imageJob: Job? = null
+    var mediaPreview by mutableStateOf<FileEntry?>(null)
+        private set
+    var fileInfo by mutableStateOf<FileInfo?>(null)
+        private set
+    var fileInfoLoading by mutableStateOf(false)
+        private set
+    private var fileInfoJob: Job? = null
     var checksumTarget by mutableStateOf<FileEntry?>(null)
         private set
     var checksumValue by mutableStateOf<String?>(null)
@@ -1306,8 +1318,26 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setInstalling(value: Boolean) { installInProgress = value }
     fun markInstallCompleted(value: Boolean) { installCompleted = value }
-    fun showInfo(entry: FileEntry) { pendingInfo = entry }
-    fun dismissInfo() { pendingInfo = null }
+    fun showInfo(entry: FileEntry) {
+        pendingInfo = entry
+        fileInfo = null
+        fileInfoLoading = true
+        fileInfoJob?.cancel()
+        fileInfoJob = viewModelScope.launch {
+            val info = runCatching { fileRepository.info(entry) }.getOrNull()
+            if (pendingInfo?.uri == entry.uri) {
+                fileInfo = info
+                fileInfoLoading = false
+            }
+        }
+    }
+
+    fun dismissInfo() {
+        fileInfoJob?.cancel()
+        pendingInfo = null
+        fileInfo = null
+        fileInfoLoading = false
+    }
     fun showMessage(value: String) { message = value }
     fun consumeMessage() { message = null }
 
@@ -1327,6 +1357,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
     fun openBuiltInTool(entry: FileEntry): Boolean = when {
         entry.isApkPackage() -> { inspectApk(entry); recordOpened(entry); true }
         entry.isImageFile() -> showImage(entry)
+        entry.isVideoFile() || entry.isAudioFile() -> { mediaPreview = entry; recordOpened(entry); true }
         entry.isZipContainer() -> { openArchive(entry); recordOpened(entry); true }
         entry.isEditableText() -> { openTextEditor(entry); recordOpened(entry); true }
         else -> false
@@ -1406,18 +1437,40 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
     var thumbnailVersion by mutableStateOf(0)
         private set
 
-    fun showImage(entry: FileEntry): Boolean {
-        if (!entry.isSafeImagePreview()) return false
-        recordOpened(entry)
+    private fun activeVisibleEntries(): List<FileEntry> {
+        if (isSearching && searchQuery.isNotBlank()) return _searchResults.value
+        return if (isSecondaryActive()) _secondaryEntries.value else _entries.value
+    }
+
+    private fun selectImage(entry: FileEntry, siblings: List<FileEntry>, index: Int) {
+        imageSiblings = siblings
+        imageIndex = index
+        imageJob?.cancel()
         if (needsMaterialize(entry)) {
-            viewModelScope.launch {
+            imageJob = viewModelScope.launch {
                 val local = materialize(entry)
                 if (local != null) imagePreview = local
             }
         } else {
             imagePreview = entry
         }
+    }
+
+    fun showImage(entry: FileEntry): Boolean {
+        if (!entry.isSafeImagePreview()) return false
+        recordOpened(entry)
+        val siblings = activeVisibleEntries().filter { !it.isDirectory && it.isSafeImagePreview() }
+        val index = siblings.indexOfFirst { it.uri == entry.uri }
+        if (index >= 0) selectImage(entry, siblings, index) else selectImage(entry, listOf(entry), 0)
         return true
+    }
+
+    fun showAdjacentImage(offset: Int) {
+        val targetIndex = imageIndex + offset
+        if (targetIndex !in imageSiblings.indices) return
+        val target = imageSiblings[targetIndex]
+        recordOpened(target)
+        selectImage(target, imageSiblings, targetIndex)
     }
 
     fun inspectApk(entry: FileEntry) {
@@ -1515,7 +1568,14 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun dismissImage() { imagePreview = null }
+    fun dismissImage() {
+        imageJob?.cancel()
+        imagePreview = null
+        imageSiblings = emptyList()
+        imageIndex = -1
+    }
+
+    fun dismissMedia() { mediaPreview = null }
 
     fun calculateChecksum(entry: FileEntry) {
         checksumTarget = entry
