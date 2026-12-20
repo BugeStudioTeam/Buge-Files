@@ -1524,6 +1524,39 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updateEditorText(value: String) { editorText = value }
     fun dismissEditor() { editorTarget = null; editorText = ""; editorLoading = false }
+
+    fun saveEditorAs(name: String) {
+        val target = editorTarget ?: return
+        val clean = name.trim()
+        if (clean.isBlank() || clean.contains('/') || clean.contains(File.separator)) {
+            showMessage("Enter a valid file name")
+            return
+        }
+        viewModelScope.launch {
+            editorLoading = true
+            val result = try {
+                if (target.uri.scheme == ContentResolver.SCHEME_FILE) {
+                    val source = File(target.uri.path.orEmpty())
+                    val destination = File(source.parentFile, clean)
+                    if (destination.exists()) {
+                        OperationResult(false, "An item with that name already exists")
+                    } else {
+                        destination.writeText(editorText, Charsets.UTF_8)
+                        OperationResult(true, "Saved as $clean")
+                    }
+                } else {
+                    OperationResult(false, "Save as is only available for local files")
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                OperationResult(false, "Could not save: ${error.message.orEmpty().take(80)}")
+            }
+            editorLoading = false
+            showMessage(result.message)
+            if (result.success) refresh()
+        }
+    }
     fun saveEditor() {
         val target = editorTarget ?: return
         viewModelScope.launch {
