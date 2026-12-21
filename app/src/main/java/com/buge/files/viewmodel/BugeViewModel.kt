@@ -467,6 +467,16 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         return root.takeIf { accessible }?.let { RootLocation(Uri.fromFile(it), "Internal storage") }
     }
     private fun applyStartupPath(settings: AppSettings) {
+        val requested = if (settings.defaultDestination == AppDestination.RECENTS && !settings.showRecents) {
+            AppDestination.BROWSE
+        } else {
+            settings.defaultDestination
+        }
+        if (requested != AppDestination.BROWSE) {
+            destination = requested
+            return
+        }
+        destination = AppDestination.BROWSE
         when (settings.paneMode) {
             PaneMode.DEFAULT -> {
                 if (settings.defaultPath.isNotEmpty()) applyPrimaryPath(settings.defaultPath)
@@ -516,9 +526,9 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         val path = if (useSecondary) secondaryPath else navigationPath
         if (path.isEmpty()) return
         val updated = when (settings.paneMode) {
-            PaneMode.DEFAULT -> settings.copy(defaultPath = path)
-            PaneMode.DUAL -> if (useSecondary) settings.copy(dualRightPath = path) else settings.copy(dualLeftPath = path)
-            PaneMode.SWIPE -> if (useSecondary) settings.copy(swipeRightPath = path) else settings.copy(swipeLeftPath = path)
+            PaneMode.DEFAULT -> settings.copy(defaultPath = path, defaultDestination = AppDestination.BROWSE)
+            PaneMode.DUAL -> if (useSecondary) settings.copy(dualRightPath = path, defaultDestination = AppDestination.BROWSE) else settings.copy(dualLeftPath = path, defaultDestination = AppDestination.BROWSE)
+            PaneMode.SWIPE -> if (useSecondary) settings.copy(swipeRightPath = path, defaultDestination = AppDestination.BROWSE) else settings.copy(swipeLeftPath = path, defaultDestination = AppDestination.BROWSE)
         }
         updateSettings(updated)
         showMessage(settings.language.resolved().t("default_page_set"))
