@@ -1210,14 +1210,15 @@ private fun BrowseScreen(
     val pathKey = path.joinToString("/") { it.uri.toString() }
     val selectionNow = rememberUpdatedState(selection)
     var highlightUri by remember { mutableStateOf<Uri?>(null) }
-    LaunchedEffect(lastLeftUri, highlightLastVisited) {
-        if (highlightLastVisited && lastLeftUri != null) {
-            highlightUri = lastLeftUri
-            delay(1500)
-            if (highlightUri == lastLeftUri) highlightUri = null
-        } else {
-            highlightUri = null
+    LaunchedEffect(lastLeftUri, highlightLastVisited, pathKey, entries) {
+        val target = lastLeftUri
+        if (!highlightLastVisited || target == null || entries.none { it.uri == target }) {
+            if (highlightUri != target) highlightUri = null
+            return@LaunchedEffect
         }
+        highlightUri = target
+        delay(1800)
+        if (highlightUri == target) highlightUri = null
     }
     val browseSearchText = rememberTextFieldState()
     val browseSearchState = rememberContainedSearchBarState()
