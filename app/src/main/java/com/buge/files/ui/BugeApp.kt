@@ -1212,13 +1212,7 @@ private fun BrowseScreen(
     var highlightUri by remember { mutableStateOf<Uri?>(null) }
     LaunchedEffect(lastLeftUri, highlightLastVisited, pathKey, entries) {
         val target = lastLeftUri
-        if (!highlightLastVisited || target == null || entries.none { it.uri == target }) {
-            if (highlightUri != target) highlightUri = null
-            return@LaunchedEffect
-        }
-        highlightUri = target
-        delay(1800)
-        if (highlightUri == target) highlightUri = null
+        highlightUri = if (highlightLastVisited && target != null && entries.any { it.uri == target }) target else null
     }
     val browseSearchText = rememberTextFieldState()
     val browseSearchState = rememberContainedSearchBarState()
