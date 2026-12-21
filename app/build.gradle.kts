@@ -111,5 +111,6 @@ dependencies {
     implementation(libs.p7zip)
     implementation(libs.commons.compress)
     implementation(libs.xz)
+    implementation(libs.mt.data.files.provider)
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
