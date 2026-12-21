@@ -235,6 +235,7 @@
     <string name="pane_default">默认</string>
     <string name="swipe_dual_pane">可滑动双窗格</string>
     <string name="set_as_default_page">设为默认页面</string>
+    <string name="default_page">默认页面</string>
     <string name="default_page_set">已设为默认页面</string>
     <string name="dual_pane_summary">并排显示第二个文件夹窗格</string>
     <string name="dual_pane_pick_folder">选择文件夹</string>
