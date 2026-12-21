@@ -97,6 +97,12 @@
                 <data android:mimeType="application/gzip" />
                 <data android:mimeType="application/x-gzip" />
                 <data android:mimeType="application/x-bzip2" />
+                <data android:mimeType="application/x-compressed-tar" />
+                <data android:mimeType="application/x-zip-compressed" />
+                <data android:mimeType="application/vnd.rar" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="video/*" />
+                <data android:mimeType="audio/*" />
             </intent-filter>
 
         </activity>

@@ -11,6 +11,8 @@ import android.os.Environment
 import android.os.StatFs
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import android.system.Os
+import android.system.StructStat
 import android.webkit.MimeTypeMap
 import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.Dispatchers
@@ -314,6 +316,114 @@ class FileRepository(
             if (name.isBlank() || name == "." || name == "..") return@mapNotNull null
             SearchChild(name, parts[0] == "d")
         }.toList()
+    }
+
+
+    suspend fun info(entry: FileEntry): FileInfo = withContext(Dispatchers.IO) {
+        val uri = entry.uri
+        val scheme = uri.scheme.orEmpty()
+        if (scheme == ContentResolver.SCHEME_FILE) {
+            val file = uri.path?.let(::File)
+            val stat: StructStat? = file?.path?.let { path -> runCatching { Os.stat(path) }.getOrNull() }
+            var files = 0
+            var folders = 0
+            var total = 0L
+            if (file != null && file.isDirectory) {
+                val queue = ArrayDeque<File>()
+                queue += file
+                var scanned = 0
+                while (queue.isNotEmpty() && scanned < 50_000) {
+                    val current = queue.removeFirst()
+                    current.listFiles().orEmpty().forEach { child ->
+                        scanned++
+                        if (child.isDirectory) {
+                            folders++
+                            queue += child
+                        } else {
+                            files++
+                            total += child.length()
+                        }
+                    }
+                }
+            }
+            val exactSize = if (file != null && file.isDirectory) total else (file?.length() ?: entry.size)
+            FileInfo(
+                entry = entry,
+                fullPath = file?.absolutePath,
+                canonicalPath = runCatching { file?.canonicalPath }.getOrNull(),
+                parentPath = file?.parent,
+                uriText = uri.toString(),
+                scheme = scheme,
+                mimeType = entry.mimeType,
+                extension = entry.extension,
+                exactSize = exactSize,
+                fileCount = if (file?.isDirectory == true) files else null,
+                folderCount = if (file?.isDirectory == true) folders else null,
+                totalSize = if (file?.isDirectory == true) total else null,
+                readable = file?.canRead(),
+                writable = file?.canWrite(),
+                executable = file?.canExecute(),
+                hidden = file?.isHidden,
+                permissions = stat?.let { formatPermissions(it.st_mode) },
+                ownerId = stat?.st_uid,
+                groupId = stat?.st_gid,
+                inode = stat?.st_ino,
+                device = stat?.st_dev,
+                links = stat?.st_nlink,
+                blockSize = stat?.st_blksize,
+                blocks = stat?.st_blocks,
+                modifiedMillis = stat?.st_mtime?.times(1000L) ?: entry.lastModified,
+                accessedMillis = stat?.let { it.st_atime * 1000L },
+                changedMillis = stat?.let { it.st_ctime * 1000L }
+            )
+        } else {
+            val document = DocumentFile.fromSingleUri(context, uri) ?: DocumentFile.fromTreeUri(context, uri)
+            val isDirectory = entry.isDirectory || document?.isDirectory == true
+            var files = 0
+            var folders = 0
+            if (isDirectory && document != null) {
+                document.listFiles().forEach { child ->
+                    if (child.isDirectory) folders++ else files++
+                }
+            }
+            val path = if (SmbUri.isSmb(uri)) {
+                val segments = SmbUri.pathSegments(uri)
+                if (segments.size <= 1) "/" else "/" + segments.drop(1).joinToString("/")
+            } else {
+                uri.path ?: uri.toString()
+            }
+            FileInfo(
+                entry = entry,
+                fullPath = path,
+                canonicalPath = null,
+                parentPath = path.substringBeforeLast('/', "").ifBlank { null },
+                uriText = uri.toString(),
+                scheme = scheme,
+                mimeType = entry.mimeType,
+                extension = entry.extension,
+                exactSize = entry.size,
+                fileCount = if (isDirectory) files else null,
+                folderCount = if (isDirectory) folders else null,
+                totalSize = if (isDirectory) null else entry.size,
+                readable = document?.canRead(),
+                writable = document?.canWrite(),
+                executable = null,
+                hidden = entry.name.startsWith('.'),
+                modifiedMillis = entry.lastModified
+            )
+        }
+    }
+
+    private fun formatPermissions(mode: Int): String {
+        val chars = CharArray(9)
+        val shifts = intArrayOf(6, 3, 0)
+        shifts.forEachIndexed { group, shift ->
+            val bits = (mode shr shift) and 7
+            chars[group * 3] = if (bits and 4 != 0) 'r' else '-'
+            chars[group * 3 + 1] = if (bits and 2 != 0) 'w' else '-'
+            chars[group * 3 + 2] = if (bits and 1 != 0) 'x' else '-'
+        }
+        return Integer.toOctalString(mode and 0xFFF).padStart(4, '0') + " " + String(chars)
     }
 
     suspend fun calculateStorage(rootUri: Uri, showHidden: Boolean): StorageBreakdown = withContext(Dispatchers.IO) {

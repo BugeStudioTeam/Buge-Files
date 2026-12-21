@@ -11,9 +11,11 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.SystemClock
 import android.widget.Toast
+import android.widget.VideoView
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -38,9 +40,11 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -108,6 +112,7 @@ import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.CompareArrows
 import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
 import androidx.compose.material.icons.outlined.FileOpen
@@ -122,7 +127,12 @@ import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.People
+import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.Pending
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Redo
+import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.Undo
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Security
@@ -189,6 +199,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -201,6 +212,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
@@ -210,6 +222,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
@@ -229,16 +242,22 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.window.DialogProperties
@@ -497,9 +516,9 @@ fun BugeApp(
                             }
                             }
                         }
-                    },
-                    snackbarHost = { SnackbarHost(hostState = snackbars) }
+                    }
                 ) { padding ->
+                    Box(Modifier.fillMaxSize()) {
                     AnimatedContent(
                         targetState = viewModel.destination,
                         transitionSpec = { (fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) togetherWith fadeOut()) },
@@ -661,6 +680,20 @@ fun BugeApp(
                                 onRequestShizuku = viewModel::requestShizukuPermission
                             )
                         }
+                    }
+                    SnackbarHost(
+                        hostState = snackbars,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(padding)
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .fillMaxWidth()
+                            .pointerInput(Unit) {
+                                detectHorizontalDragGestures(
+                                    onDragEnd = { snackbars.currentSnackbarData?.dismiss() }
+                                ) { _, _ -> }
+                            }
+                    )
                     }
                 }
             }
@@ -842,17 +875,39 @@ fun BugeApp(
             )
         }
         viewModel.editorTarget?.let { file ->
-            CodeEditorScreen(file = file, content = viewModel.editorText, loading = viewModel.editorLoading, language = language, onContentChange = viewModel::updateEditorText, onSave = viewModel::saveEditor, onDismiss = viewModel::dismissEditor)
+            CodeEditorScreen(
+                file = file,
+                content = viewModel.editorText,
+                loading = viewModel.editorLoading,
+                language = language,
+                onContentChange = viewModel::updateEditorText,
+                onSave = viewModel::saveEditor,
+                onSaveAs = viewModel::saveEditorAs,
+                onDismiss = viewModel::dismissEditor
+            )
         }
         viewModel.imagePreview?.let { file ->
-            ImageViewerScreen(file = file, language = language, onShare = { onShareFiles(listOf(file)) }, onDismiss = viewModel::dismissImage)
+            ImageViewerScreen(
+                file = file,
+                language = language,
+                position = viewModel.imageIndex,
+                count = viewModel.imageSiblings.size,
+                direction = viewModel.imageDirection,
+                onPrevious = { viewModel.showAdjacentImage(-1) },
+                onNext = { viewModel.showAdjacentImage(1) },
+                onShare = { onShareFiles(listOf(file)) },
+                onDismiss = viewModel::dismissImage
+            )
+        }
+        viewModel.mediaPreview?.let { file ->
+            MediaViewerScreen(file = file, language = language, onDismiss = viewModel::dismissMedia)
         }
         viewModel.checksumTarget?.let { file ->
             ChecksumSheet(file = file, value = viewModel.checksumValue, loading = viewModel.checksumLoading, language = language, onDismiss = viewModel::dismissChecksum)
         }
         viewModel.pendingInfo?.let { file ->
             FileDetailsSheet(
-                file = file, language = language,
+                file = file, language = language, details = viewModel.fileInfo, loading = viewModel.fileInfoLoading,
                 onDismiss = viewModel::dismissInfo,
                 onOpen = { viewModel.dismissInfo(); viewModel.openEntry(file, onOpenFile) },
                 onOpenTool = { viewModel.dismissInfo(); viewModel.openEntry(file, onOpenFile) },
@@ -1438,7 +1493,7 @@ private fun BrowseScreen(
                         viewModel.setSearchActive(text.isNotBlank())
                     }
                 },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (compact) 2.dp else 6.dp),
                 content = {
                     val closeSearchAndOpen: (FileEntry) -> Unit = { entry ->
                         browseSearchText.setTextAndPlaceCursorAtEnd("")
@@ -1510,7 +1565,7 @@ private fun BrowseScreen(
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 2.dp)
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = if (compact) 4.dp else 10.dp, bottom = if (compact) 0.dp else 2.dp)
             ) {
                 Row(modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                     path.forEachIndexed { index, location ->
@@ -2151,6 +2206,7 @@ private fun EmptyStorageState(language: AppLanguage) {
 }
 
 private fun formatCount(count: Int): String = if (count > 9999) "${count / 1000}k" else count.toString()
+private fun yesNo(value: Boolean?): String = when (value) { true -> "Yes"; false -> "No"; null -> "—" }
 
 
 private enum class AppearanceDialog { THEME, COLOR, LANGUAGE }
@@ -3139,14 +3195,56 @@ private fun SmbConnectionDialog(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FileDetailsSheet(file: FileEntry, language: AppLanguage, onDismiss: () -> Unit, onOpen: () -> Unit, onOpenTool: () -> Unit, onChecksum: () -> Unit, onShare: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 28.dp)) {
+private fun FileDetailsSheet(file: FileEntry, language: AppLanguage, details: FileInfo?, loading: Boolean, onDismiss: () -> Unit, onOpen: () -> Unit, onOpenTool: () -> Unit, onChecksum: () -> Unit, onShare: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)) {
+        Column(Modifier.fillMaxWidth().heightIn(max = 500.dp).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 28.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) { FileGlyph(iconFor(file), file.isDirectory, 34.dp, entry = file); Spacer(Modifier.width(14.dp)); Column(Modifier.weight(1f)) { Text(file.name, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis); Text(if (file.isDirectory) language.t("folder") else file.mimeType.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant) } }
-            Spacer(Modifier.height(20.dp)); DetailLine(language.t("size"), if (file.isDirectory) directorySummary(file, language) else formatBytes(file.size)); DetailLine(language.t("modified"), formatDate(file.lastModified)); DetailLine(language.t("type"), if (file.isDirectory) language.t("folder") else file.extension.uppercase())
+            Spacer(Modifier.height(20.dp))
+            if (loading) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            } else {
+                val info = details
+                Text("Basic information", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.height(6.dp))
+                DetailLine(language.t("size"), if (file.isDirectory) "${info?.fileCount ?: file.childCount} ${language.t("files")}, ${info?.folderCount ?: 0} ${language.t("folders")} · ${formatBytes(info?.totalSize ?: 0L)}" else formatBytes(info?.exactSize ?: file.size))
+                DetailLine(language.t("modified"), formatDate(info?.modifiedMillis ?: file.lastModified))
+                DetailLine(language.t("type"), if (file.isDirectory) language.t("folder") else file.extension.uppercase())
+                DetailLine("MIME type", info?.mimeType ?: file.mimeType ?: "—")
+                DetailLine("Full path", info?.fullPath ?: "—")
+                DetailLine("Parent", info?.parentPath ?: "—")
+                DetailLine("URI", info?.uriText ?: file.uri.toString())
+                if (info != null) {
+                    Spacer(Modifier.height(14.dp))
+                    Text("Advanced information", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.height(6.dp))
+                    DetailLine("Exact size", "${info.exactSize} B")
+                    val totalSize = info.totalSize
+                    if (totalSize != null) DetailLine("Total size", "$totalSize B (${formatBytes(totalSize)})")
+                    if (info.fileCount != null) DetailLine("Files", info.fileCount.toString())
+                    if (info.folderCount != null) DetailLine("Subfolders", info.folderCount.toString())
+                    DetailLine("Permissions", info.permissions ?: "—")
+                    DetailLine("Readable", yesNo(info.readable))
+                    DetailLine("Writable", yesNo(info.writable))
+                    DetailLine("Executable", yesNo(info.executable))
+                    DetailLine("Hidden", yesNo(info.hidden))
+                    DetailLine("Canonical path", info.canonicalPath ?: "—")
+                    DetailLine("Scheme", info.scheme.ifBlank { "—" })
+                    if (info.ownerId != null) DetailLine("Owner ID", info.ownerId.toString())
+                    if (info.groupId != null) DetailLine("Group ID", info.groupId.toString())
+                    if (info.inode != null) DetailLine("Inode", info.inode.toString())
+                    if (info.device != null) DetailLine("Device", info.device.toString())
+                    if (info.links != null) DetailLine("Links", info.links.toString())
+                    if (info.blockSize != null) DetailLine("Block size", "${info.blockSize} B")
+                    if (info.blocks != null) DetailLine("Blocks", info.blocks.toString())
+                    val accessedMillis = info.accessedMillis
+                    if (accessedMillis != null) DetailLine("Accessed", formatDate(accessedMillis))
+                    val changedMillis = info.changedMillis
+                    if (changedMillis != null) DetailLine("Changed", formatDate(changedMillis))
+                }
+            }
             Spacer(Modifier.height(18.dp)); FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!file.isDirectory) {
-                    if (file.isApkPackage() || file.isImageFile() || file.isZipContainer() || file.isEditableText()) FilledTonalButton(onClick = onOpenTool) { Icon(if (file.isApkPackage() || file.isZipContainer()) Icons.Outlined.Archive else if (file.isImageFile()) Icons.Outlined.Image else Icons.Outlined.Description, null); Spacer(Modifier.width(6.dp)); Text(if (file.isApkPackage()) language.t("apk_package") else if (file.isImageFile()) language.t("image_preview") else if (file.isZipContainer()) language.t("archive") else language.t("edit"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                    if (file.isApkPackage() || file.isImageFile() || file.isVideoFile() || file.isAudioFile() || file.isZipContainer() || file.isEditableText()) FilledTonalButton(onClick = onOpenTool) { Icon(if (file.isApkPackage() || file.isZipContainer()) Icons.Outlined.Archive else if (file.isImageFile()) Icons.Outlined.Image else if (file.isVideoFile() || file.isAudioFile()) Icons.Outlined.PlayArrow else Icons.Outlined.Description, null); Spacer(Modifier.width(6.dp)); Text(if (file.isApkPackage()) language.t("apk_package") else if (file.isImageFile()) language.t("image_preview") else if (file.isVideoFile() || file.isAudioFile()) "Play" else if (file.isZipContainer()) language.t("archive") else language.t("edit"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                     OutlinedButton(onClick = onOpen) { Icon(Icons.Outlined.FileOpen, null); Spacer(Modifier.width(6.dp)); Text(language.t("open"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                     OutlinedButton(onClick = onShare) { Icon(Icons.Outlined.Share, null); Spacer(Modifier.width(6.dp)); Text(language.t("share"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                     OutlinedButton(onClick = onChecksum) { Icon(Icons.Outlined.Info, null); Spacer(Modifier.width(6.dp)); Text("SHA-256", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
@@ -3311,64 +3409,273 @@ private fun SignatureDialog(title: String, signatures: List<String>, language: A
 }
 
 @Composable
-private fun CodeEditorScreen(file: FileEntry, content: String, loading: Boolean, language: AppLanguage, onContentChange: (String) -> Unit, onSave: () -> Unit, onDismiss: () -> Unit) {
+private fun CodeEditorScreen(file: FileEntry, content: String, loading: Boolean, language: AppLanguage, onContentChange: (String) -> Unit, onSave: () -> Unit, onSaveAs: (String) -> Unit, onDismiss: () -> Unit) {
+    var undoStack by remember(file.uri) { mutableStateOf<List<String>>(emptyList()) }
+    var redoStack by remember(file.uri) { mutableStateOf<List<String>>(emptyList()) }
+    var showSearch by remember(file.uri) { mutableStateOf(false) }
+    var searchQuery by remember(file.uri) { mutableStateOf("") }
+    var showMore by remember { mutableStateOf(false) }
+    var showSaveAs by remember { mutableStateOf(false) }
+    var showFormatDialog by remember { mutableStateOf(false) }
+    var selectedFormat by remember(file.uri) { mutableStateOf(detectEditorFormat(file)) }
+    var fontScale by remember(file.uri) { mutableStateOf(1f) }
+    fun applyEdit(value: String) {
+        if (value == content) return
+        undoStack = (undoStack + content).takeLast(100)
+        redoStack = emptyList()
+        onContentChange(value)
+    }
+    fun undo() {
+        val previous = undoStack.lastOrNull() ?: return
+        undoStack = undoStack.dropLast(1)
+        redoStack = redoStack + content
+        onContentChange(previous)
+    }
+    fun redo() {
+        val next = redoStack.lastOrNull() ?: return
+        redoStack = redoStack.dropLast(1)
+        undoStack = undoStack + content
+        onContentChange(next)
+    }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(modifier = Modifier.fillMaxSize().imePadding(), color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.fillMaxSize()) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 4.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, language.t("close")) }
-                    Column(Modifier.weight(1f)) {
+                    Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
                         Text(file.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${codeLanguage(file)} · ${content.count { it == '\n' } + 1} ${language.t("lines")}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("$selectedFormat · ${content.count { it == '\n' } + 1} ${language.t("lines")}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    FilledTonalButton(onClick = onSave, enabled = !loading) { Text(language.t("save")) }
+                    IconButton(onClick = ::undo, enabled = undoStack.isNotEmpty()) { Icon(Icons.Outlined.Undo, "Undo") }
+                    IconButton(onClick = ::redo, enabled = redoStack.isNotEmpty()) { Icon(Icons.Outlined.Redo, "Redo") }
+                    IconButton(onClick = onSave, enabled = !loading) { Icon(Icons.Outlined.Save, language.t("save")) }
+                    IconButton(onClick = { showSearch = !showSearch }) { Icon(Icons.Outlined.Search, "Search") }
+                    Box {
+                        IconButton(onClick = { showMore = true }) { Icon(Icons.Outlined.MoreVert, language.t("more")) }
+                        DropdownMenu(expanded = showMore, onDismissRequest = { showMore = false }) {
+                            DropdownMenuItem(
+                                text = { Text(language.t("save")) },
+                                leadingIcon = { Icon(Icons.Outlined.Save, null) },
+                                onClick = { showMore = false; onSave() }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Save as…") },
+                                leadingIcon = { Icon(Icons.Outlined.Save, null) },
+                                onClick = { showMore = false; showSaveAs = true }
+                            )
+                            HorizontalDivider()
+                            DropdownMenuItem(
+                                text = { Text("Format") },
+                                leadingIcon = { Icon(Icons.Outlined.Code, null) },
+                                trailingIcon = { Text(selectedFormat, style = MaterialTheme.typography.labelMedium) },
+                                onClick = { showMore = false; showFormatDialog = true }
+                            )
+                        }
+                    }
+                }
+                if (showSearch) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            label = { Text("Search") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        val matches = if (searchQuery.isBlank()) 0 else Regex(Regex.escape(searchQuery), RegexOption.IGNORE_CASE).findAll(content).count()
+                        Text(if (searchQuery.isBlank()) "" else "$matches matches", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 8.dp))
+                        IconButton(onClick = { showSearch = false; searchQuery = "" }) { Icon(Icons.Outlined.Close, null) }
+                    }
                 }
                 if (loading) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { androidx.compose.material3.CircularProgressIndicator() }
                 } else {
-                    val editorStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 14.sp, lineHeight = 20.sp, color = MaterialTheme.colorScheme.onSurface)
-                    val gutterStyle = editorStyle.copy(fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val editorStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = (14f * fontScale).sp, lineHeight = (20f * fontScale).sp, color = MaterialTheme.colorScheme.onSurface)
+                    val gutterStyle = editorStyle.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val logicalLines = (content.count { it == '\n' } + 1).coerceAtLeast(1)
-                    var gutterText by remember { mutableStateOf((1..logicalLines).joinToString("\n")) }
-                    val editorScroll = rememberScrollState()
-                    Row(
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp).verticalScroll(editorScroll)
-                    ) {
-                        Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.width(64.dp)) {
+                    val gutterText = (1..logicalLines).joinToString("\n")
+                    val verticalScroll = rememberScrollState()
+                    val horizontalScroll = rememberScrollState()
+                    val keywordColor = MaterialTheme.colorScheme.primary
+                    val stringColor = MaterialTheme.colorScheme.tertiary
+                    val numberColor = MaterialTheme.colorScheme.secondary
+                    val commentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    val tagColor = MaterialTheme.colorScheme.primary
+                    val syntaxColors = EditorSyntaxColors(keywordColor, stringColor, numberColor, commentColor, tagColor)
+                    val visualTransformation = remember(selectedFormat, keywordColor, stringColor, numberColor, commentColor, tagColor) {
+                        object : VisualTransformation {
+                            override fun filter(text: AnnotatedString): TransformedText {
+                                return TransformedText(
+                                    highlightEditorText(text.text, selectedFormat, syntaxColors),
+                                    OffsetMapping.Identity
+                                )
+                            }
+                        }
+                    }
+                    BoxWithConstraints(Modifier.fillMaxSize()) {
+                        val lineDigits = logicalLines.toString().length.coerceAtLeast(1)
+                        val gutterWidth = (28.dp + (lineDigits * 8f * fontScale).dp).coerceAtLeast(48.dp)
+                        val editorMinWidth = (maxWidth - gutterWidth - 24.dp).coerceAtLeast(120.dp)
+                        Row(
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp)
+                                .pointerInput(Unit) {
+                                    awaitEachGesture {
+                                        awaitFirstDown(requireUnconsumed = false)
+                                        var pressed = true
+                                        while (pressed) {
+                                            val event = awaitPointerEvent()
+                                            if (event.changes.size > 1) {
+                                                val zoom = event.calculateZoom()
+                                                if (zoom != 1f) {
+                                                    fontScale = (fontScale * zoom).coerceIn(0.7f, 2.5f)
+                                                    event.changes.forEach { it.consume() }
+                                                }
+                                            }
+                                            pressed = event.changes.any { it.pressed }
+                                        }
+                                    }
+                                }
+                                .verticalScroll(verticalScroll)
+                        ) {
                             Text(
                                 text = gutterText,
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 16.dp),
+                                modifier = Modifier.width(gutterWidth).padding(horizontal = 8.dp, vertical = 16.dp),
                                 textAlign = TextAlign.End,
                                 style = gutterStyle
                             )
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        BasicTextField(
-                            value = content,
-                            onValueChange = onContentChange,
-                            modifier = Modifier.weight(1f),
-                            textStyle = editorStyle,
-                            singleLine = false,
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            onTextLayout = { layout ->
-                                val updated = buildGutterText(layout, content)
-                                if (updated != gutterText) gutterText = updated
-                            },
-                            decorationBox = { innerTextField ->
-                                Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 16.dp)) {
-                                    if (content.isEmpty()) Text(language.t("code_editor"), style = editorStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    innerTextField()
-                                }
+                            val dividerColor = MaterialTheme.colorScheme.outlineVariant
+                            Box(
+                                modifier = Modifier.weight(1f)
+                                    .drawBehind {
+                                        drawLine(
+                                            color = dividerColor,
+                                            start = Offset(0f, 0f),
+                                            end = Offset(0f, size.height),
+                                            strokeWidth = 1.dp.toPx()
+                                        )
+                                    }
+                                    .horizontalScroll(horizontalScroll)
+                            ) {
+                                BasicTextField(
+                                    value = content,
+                                    onValueChange = { applyEdit(it) },
+                                    modifier = Modifier.widthIn(min = editorMinWidth).padding(horizontal = 16.dp, vertical = 16.dp),
+                                    textStyle = editorStyle,
+                                    singleLine = false,
+                                    visualTransformation = visualTransformation,
+                                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                    decorationBox = { innerTextField ->
+                                        Box {
+                                            if (content.isEmpty()) Text(language.t("code_editor"), style = editorStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            innerTextField()
+                                        }
+                                    }
+                                )
                             }
-                        )
+                        }
                     }
                 }
             }
         }
     }
+    if (showFormatDialog) {
+        AlertDialog(
+            onDismissRequest = { showFormatDialog = false },
+            title = { Text("Format") },
+            text = {
+                Column {
+                    editorFormats.forEach { format ->
+                        AppearanceOptionRow(
+                            label = format,
+                            selected = selectedFormat == format,
+                            onSelect = { selectedFormat = format }
+                        )
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showFormatDialog = false }) { Text(language.t("done")) } }
+        )
+    }
+    if (showSaveAs) {
+        NameDialog(
+            title = "Save as",
+            hint = language.t("file_name"),
+            language = language,
+            initialValue = file.name,
+            confirmLabel = language.t("save"),
+            onDismiss = { showSaveAs = false }
+        ) { name ->
+            onSaveAs(name)
+            showSaveAs = false
+        }
+    }
+}
+
+private val editorFormats = listOf("Text", "Markdown", "HTML", "XML", "JSON", "Kotlin", "Java", "Python", "JavaScript", "TypeScript", "CSS", "SQL", "C/C++")
+
+private data class EditorSyntaxColors(val keyword: Color, val string: Color, val number: Color, val comment: Color, val tag: Color)
+
+private fun detectEditorFormat(file: FileEntry): String = when (file.extension) {
+    "md", "markdown" -> "Markdown"
+    "html", "htm" -> "HTML"
+    "xml" -> "XML"
+    "json" -> "JSON"
+    "kt", "kts" -> "Kotlin"
+    "java" -> "Java"
+    "py" -> "Python"
+    "js", "jsx" -> "JavaScript"
+    "ts", "tsx" -> "TypeScript"
+    "css" -> "CSS"
+    "sql" -> "SQL"
+    "c", "cpp", "h", "hpp" -> "C/C++"
+    else -> "Text"
+}
+
+private fun highlightEditorText(text: String, format: String, colors: EditorSyntaxColors): AnnotatedString {
+    if (format == "Text" || text.isEmpty() || text.length > 250_000) return AnnotatedString(text)
+    val builder = AnnotatedString.Builder().apply { append(text) }
+    fun style(regex: Regex, color: Color) {
+        regex.findAll(text).forEach { match ->
+            builder.addStyle(SpanStyle(color = color), match.range.first, match.range.last + 1)
+        }
+    }
+    val keywordSets = when (format) {
+        "Kotlin" -> "if|else|when|for|while|do|return|break|continue|try|catch|finally|throw|class|object|interface|fun|val|var|true|false|null|this|super|import|package|public|private|protected|internal|open|abstract|final|override|data|sealed|enum|companion|init|constructor|is|in|as|by|out"
+        "Java" -> "if|else|for|while|do|return|break|continue|try|catch|finally|throw|class|interface|enum|public|private|protected|static|final|abstract|void|new|this|super|import|package|extends|implements|true|false|null|int|long|float|double|boolean|char|byte|short"
+        "Python" -> "if|elif|else|for|while|def|class|return|break|continue|try|except|finally|raise|import|from|as|in|is|not|and|or|None|True|False|lambda|with|yield|pass|global|nonlocal"
+        "JavaScript", "TypeScript" -> "if|else|for|while|do|return|break|continue|try|catch|finally|throw|class|function|const|let|var|new|this|super|import|export|from|default|async|await|true|false|null|undefined|interface|type|enum|extends|implements"
+        "C/C++" -> "if|else|for|while|do|return|break|continue|switch|case|default|class|struct|enum|public|private|protected|static|const|void|int|long|float|double|char|bool|auto|new|delete|try|catch|throw|include|define|using|namespace|true|false|nullptr"
+        "CSS" -> "important|media|keyframes|import|from|to|and|not|only|supports"
+        "SQL" -> "select|from|where|insert|into|values|update|set|delete|create|table|alter|drop|index|join|left|right|inner|outer|on|group|by|order|having|limit|offset|and|or|not|null|as|distinct|union|primary|key|foreign|references"
+        else -> ""
+    }
+    if (keywordSets.isNotEmpty()) style(Regex("\\b(?:$keywordSets)\\b"), colors.keyword)
+    if (format == "HTML" || format == "XML") {
+        style(Regex("<!--[\\s\\S]*?-->"), colors.comment)
+        style(Regex("</?[^>]+>"), colors.tag)
+    }
+    if (format == "Markdown") {
+        style(Regex("(?m)^#{1,6}.*$"), colors.keyword)
+        style(Regex("\\*\\*[^*]+\\*\\*"), colors.keyword)
+        style(Regex("`[^`]+`"), colors.string)
+        style(Regex("\\[[^\\]]+\\]\\([^)]+\\)"), colors.tag)
+    }
+    if (format != "HTML" && format != "XML" && format != "Markdown") {
+        style(Regex("\\b\\d+(?:\\.\\d+)?\\b"), colors.number)
+    }
+    if (format != "HTML" && format != "XML" && format != "Markdown") {
+        style(Regex("\"(?:\\\\.|[^\"\\\\])*\""), colors.string)
+        style(Regex("'(?:\\\\.|[^'\\\\])*'"), colors.string)
+        style(Regex("//[^\\n]*"), colors.comment)
+        style(Regex("/\\*[\\s\\S]*?\\*/"), colors.comment)
+    }
+    return builder.toAnnotatedString()
 }
 
 private fun buildGutterText(layout: TextLayoutResult, content: String): String {
@@ -3385,9 +3692,22 @@ private fun buildGutterText(layout: TextLayoutResult, content: String): String {
 }
 
 @Composable
-private fun ImageViewerScreen(file: FileEntry, language: AppLanguage, onShare: () -> Unit, onDismiss: () -> Unit) {
-    var scale by remember { mutableStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
+private fun ImageViewerScreen(file: FileEntry, language: AppLanguage, position: Int, count: Int, direction: Int, onPrevious: () -> Unit, onNext: () -> Unit, onShare: () -> Unit, onDismiss: () -> Unit) {
+    var scale by remember(file.uri) { mutableStateOf(1f) }
+    var offset by remember(file.uri) { mutableStateOf(Offset.Zero) }
+    val hasPrevious = position > 0
+    val hasNext = position >= 0 && position + 1 < count
+    val density = LocalDensity.current
+    val screenWidthPx = with(density) { LocalConfiguration.current.screenWidthDp.dp.toPx() }
+    val entrySlide = remember { Animatable(0f) }
+    LaunchedEffect(file.uri, direction) {
+        if (direction == 0) {
+            entrySlide.snapTo(0f)
+        } else {
+            entrySlide.snapTo(if (direction > 0) screenWidthPx * 0.32f else -screenWidthPx * 0.32f)
+            entrySlide.animateTo(0f, tween(200))
+        }
+    }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF0E0D10)) {
             Box(Modifier.fillMaxSize()) {
@@ -3395,26 +3715,313 @@ private fun ImageViewerScreen(file: FileEntry, language: AppLanguage, onShare: (
                     model = file.uri,
                     contentDescription = file.name,
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize().pointerInput(Unit) {
-                        detectTransformGestures { _, pan, zoom, _ ->
-                            val newScale = (scale * zoom).coerceIn(1f, 5f)
-                            scale = newScale
-                            offset = if (newScale == 1f) Offset.Zero else offset + pan
+                    modifier = Modifier.fillMaxSize().pointerInput(file.uri) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            var totalPan = Offset.Zero
+                            var zoomed = false
+                            var pressed = true
+                            while (pressed) {
+                                val event = awaitPointerEvent()
+                                val zoom = event.calculateZoom()
+                                val pan = event.calculatePan()
+                                if (event.changes.size > 1 || zoom != 1f) {
+                                    zoomed = true
+                                    val newScale = (scale * zoom).coerceIn(1f, 5f)
+                                    scale = newScale
+                                    offset = if (newScale <= 1f) Offset.Zero else offset + pan
+                                } else if (scale > 1f) {
+                                    offset += pan
+                                } else {
+                                    totalPan += pan
+                                }
+                                event.changes.forEach { it.consume() }
+                                pressed = event.changes.any { it.pressed }
+                            }
+                            if (!zoomed && scale <= 1f) {
+                                val threshold = 72.dp.toPx()
+                                if (totalPan.x < -threshold) onNext()
+                                else if (totalPan.x > threshold) onPrevious()
+                            }
                         }
-                    }.graphicsLayer(scaleX = scale, scaleY = scale, translationX = offset.x, translationY = offset.y)
+                    }.graphicsLayer(scaleX = scale, scaleY = scale, translationX = offset.x + entrySlide.value, translationY = offset.y)
                 )
+                IconButton(
+                    onClick = onPrevious,
+                    enabled = hasPrevious,
+                    modifier = Modifier.align(Alignment.CenterStart).padding(8.dp)
+                ) {
+                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Previous", tint = if (hasPrevious) Color.White else Color.White.copy(alpha = 0.25f))
+                }
+                IconButton(
+                    onClick = onNext,
+                    enabled = hasNext,
+                    modifier = Modifier.align(Alignment.CenterEnd).padding(8.dp)
+                ) {
+                    Icon(Icons.AutoMirrored.Outlined.ArrowForward, "Next", tint = if (hasNext) Color.White else Color.White.copy(alpha = 0.25f))
+                }
                 Surface(color = Color(0x99000000), shape = RoundedCornerShape(24.dp), modifier = Modifier.align(Alignment.TopCenter).padding(top = 20.dp, start = 16.dp, end = 16.dp).fillMaxWidth()) {
                     Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, language.t("close"), tint = Color.White) }
                         Text(file.name, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { scale = 1f; offset = Offset.Zero }) { Text("1×", color = Color.White) }
+                        TextButton(onClick = {
+                            scale = when {
+                                scale < 1.5f -> 2f
+                                scale < 2.5f -> 3f
+                                else -> 1f
+                            }
+                            if (scale == 1f) offset = Offset.Zero
+                        }) { Text("${kotlin.math.round(scale).toInt()}×", color = Color.White) }
                         IconButton(onClick = onShare) { Icon(Icons.Outlined.Share, language.t("share"), tint = Color.White) }
                     }
                 }
-                Surface(color = Color(0x99000000), shape = RoundedCornerShape(18.dp), modifier = Modifier.align(Alignment.BottomCenter).padding(20.dp)) { Text("${formatBytes(file.size)} · ${file.extension.uppercase()} · ${(scale * 100).toInt()}%", color = Color.White, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = MaterialTheme.typography.labelLarge) }
+                Surface(color = Color(0x99000000), shape = RoundedCornerShape(18.dp), modifier = Modifier.align(Alignment.BottomCenter).padding(20.dp)) { Text("${if (count > 1 && position >= 0) "${position + 1}/$count · " else ""}${formatBytes(file.size)} · ${file.extension.uppercase()} · ${(scale * 100).toInt()}%", color = Color.White, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = MaterialTheme.typography.labelLarge) }
             }
         }
     }
+}
+
+@Composable
+private fun WavyProgressSlider(progress: Float, onProgressChange: (Float) -> Unit, enabled: Boolean, modifier: Modifier = Modifier) {
+    val fraction = progress.coerceIn(0f, 1f)
+    val activeColor = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+    val trackColor = Color.White.copy(alpha = 0.28f)
+    Canvas(
+        modifier
+            .height(40.dp)
+            .fillMaxWidth()
+            .pointerInput(enabled) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    if (enabled) onProgressChange((down.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f))
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull() ?: break
+                        if (enabled) onProgressChange((change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f))
+                        change.consume()
+                        if (!change.pressed) break
+                    }
+                }
+            }
+    ) {
+        val width = size.width
+        val centerY = size.height / 2f
+        val amplitude = 3.dp.toPx()
+        val wavelength = 18.dp.toPx().coerceAtLeast(1f)
+        val stroke = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
+        fun wavePath(maxX: Float): Path {
+            val path = Path()
+            if (maxX <= 0f) return path
+            val step = 3f
+            path.moveTo(0f, centerY)
+            var x = 0f
+            while (x < maxX) {
+                x = (x + step).coerceAtMost(maxX)
+                val y = centerY + kotlin.math.sin(x / wavelength * 2f * Math.PI.toFloat()) * amplitude
+                path.lineTo(x, y)
+            }
+            return path
+        }
+        drawPath(wavePath(width), color = trackColor, style = stroke)
+        val thumbX = width * fraction
+        if (thumbX > 0f) drawPath(wavePath(thumbX), color = activeColor, style = stroke)
+        drawCircle(activeColor, radius = 8.dp.toPx(), center = Offset(thumbX, centerY))
+        drawCircle(Color.White, radius = 4.dp.toPx(), center = Offset(thumbX, centerY))
+    }
+}
+
+@Composable
+private fun MediaViewerScreen(file: FileEntry, language: AppLanguage, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val isVideo = file.isVideoFile()
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF0E0D10)) {
+            Box(Modifier.fillMaxSize()) {
+                if (isVideo) {
+                    var videoView by remember(file.uri) { mutableStateOf<VideoView?>(null) }
+                    var videoPlaying by remember(file.uri) { mutableStateOf(false) }
+                    var videoPrepared by remember(file.uri) { mutableStateOf(false) }
+                    var videoDuration by remember(file.uri) { mutableLongStateOf(0L) }
+                    var videoPosition by remember(file.uri) { mutableLongStateOf(0L) }
+                    DisposableEffect(file.uri) {
+                        onDispose { runCatching { videoView?.stopPlayback() } }
+                    }
+                    LaunchedEffect(videoPlaying) {
+                        while (videoPlaying) {
+                            videoPosition = runCatching { videoView?.currentPosition?.toLong() ?: 0L }.getOrDefault(0L)
+                            delay(250)
+                        }
+                    }
+                    AndroidView(
+                        modifier = Modifier.fillMaxSize(),
+                        factory = { ctx ->
+                            VideoView(ctx).apply {
+                                setOnPreparedListener { mp ->
+                                    videoDuration = mp.duration.toLong()
+                                    videoPrepared = true
+                                    mp.isLooping = false
+                                    start()
+                                    videoPlaying = true
+                                }
+                                setOnCompletionListener {
+                                    videoPlaying = false
+                                    videoPosition = videoDuration
+                                }
+                                setOnErrorListener { _, _, _ ->
+                                    videoPlaying = false
+                                    true
+                                }
+                                runCatching {
+                                    if (file.uri.scheme == "file") setVideoPath(file.uri.path.orEmpty()) else setVideoURI(file.uri)
+                                }
+                                videoView = this
+                            }
+                        },
+                        update = { view -> videoView = view }
+                    )
+                    Surface(
+                        color = Color(0x99000000),
+                        shape = RoundedCornerShape(22.dp),
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 20.dp).fillMaxWidth()
+                    ) {
+                        Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    onClick = {
+                                        val view = videoView ?: return@IconButton
+                                        if (!videoPrepared) return@IconButton
+                                        if (view.isPlaying) {
+                                            view.pause()
+                                            videoPlaying = false
+                                        } else {
+                                            view.start()
+                                            videoPlaying = true
+                                        }
+                                    },
+                                    enabled = videoPrepared
+                                ) {
+                                    Icon(if (videoPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, if (videoPlaying) "Pause" else "Play", tint = Color.White, modifier = Modifier.size(32.dp))
+                                }
+                                Slider(
+                                    value = if (videoDuration > 0L) videoPosition.toFloat() / videoDuration.toFloat() else 0f,
+                                    onValueChange = { fraction ->
+                                        if (videoPrepared && videoDuration > 0L) {
+                                            val target = (fraction * videoDuration).toLong()
+                                            videoPosition = target
+                                            runCatching { videoView?.seekTo(target.toInt()) }
+                                        }
+                                    },
+                                    valueRange = 0f..1f,
+                                    enabled = videoPrepared,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text("${formatDuration(videoPosition)} / ${formatDuration(videoDuration)}", color = Color.White, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
+                } else {
+                    var player by remember(file.uri) { mutableStateOf<MediaPlayer?>(null) }
+                    var playing by remember(file.uri) { mutableStateOf(false) }
+                    var prepared by remember(file.uri) { mutableStateOf(false) }
+                    var duration by remember(file.uri) { mutableLongStateOf(0L) }
+                    var position by remember(file.uri) { mutableLongStateOf(0L) }
+                    var failed by remember(file.uri) { mutableStateOf(false) }
+                    DisposableEffect(file.uri) {
+                        val mediaPlayer = MediaPlayer()
+                        player = mediaPlayer
+                        runCatching {
+                            if (file.uri.scheme == "file") mediaPlayer.setDataSource(file.uri.path.orEmpty()) else mediaPlayer.setDataSource(context, file.uri)
+                            mediaPlayer.setOnPreparedListener { mp ->
+                                duration = mp.duration.toLong()
+                                prepared = true
+                                mp.start()
+                                playing = true
+                            }
+                            mediaPlayer.setOnCompletionListener {
+                                playing = false
+                                position = duration
+                            }
+                            mediaPlayer.setOnErrorListener { _, _, _ ->
+                                failed = true
+                                playing = false
+                                true
+                            }
+                            mediaPlayer.prepareAsync()
+                        }.onFailure { failed = true }
+                        onDispose {
+                            runCatching { mediaPlayer.release() }
+                            player = null
+                        }
+                    }
+                    LaunchedEffect(playing) {
+                        while (playing) {
+                            position = runCatching { player?.currentPosition?.toLong() ?: 0L }.getOrDefault(0L)
+                            delay(250)
+                        }
+                    }
+                    Column(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(Icons.Outlined.AudioFile, null, tint = Color.White, modifier = Modifier.size(84.dp))
+                        Spacer(Modifier.height(20.dp))
+                        Text(file.name, color = Color.White, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                        Spacer(Modifier.height(8.dp))
+                        Text(if (failed) "Cannot play audio" else if (!prepared) "Loading…" else file.extension.uppercase(), color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodyMedium)
+                        Spacer(Modifier.height(24.dp))
+                        FilledIconButton(
+                            onClick = {
+                                val mp = player ?: return@FilledIconButton
+                                if (!prepared) return@FilledIconButton
+                                if (mp.isPlaying) {
+                                    mp.pause()
+                                    playing = false
+                                } else {
+                                    mp.start()
+                                    playing = true
+                                }
+                            },
+                            enabled = prepared,
+                            modifier = Modifier.size(72.dp)
+                        ) {
+                            Icon(if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, if (playing) "Pause" else "Play", modifier = Modifier.size(38.dp))
+                        }
+                        Spacer(Modifier.height(24.dp))
+                        WavyProgressSlider(
+                            progress = if (duration > 0L) position.toFloat() / duration.toFloat() else 0f,
+                            onProgressChange = { fraction ->
+                                if (prepared && duration > 0L) {
+                                    position = (fraction * duration).toLong()
+                                    runCatching { player?.seekTo(position.toInt()) }
+                                }
+                            },
+                            enabled = prepared,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(formatDuration(position), color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.labelMedium)
+                            Text(formatDuration(duration), color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+                Surface(color = Color(0x99000000), shape = RoundedCornerShape(24.dp), modifier = Modifier.align(Alignment.TopCenter).padding(top = 20.dp, start = 16.dp, end = 16.dp).fillMaxWidth()) {
+                    Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, language.t("close"), tint = Color.White) }
+                        Text(file.name, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun formatDuration(millis: Long): String {
+    val totalSeconds = (millis / 1000L).coerceAtLeast(0L)
+    val minutes = totalSeconds / 60L
+    val seconds = totalSeconds % 60L
+    return "%d:%02d".format(minutes, seconds)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
