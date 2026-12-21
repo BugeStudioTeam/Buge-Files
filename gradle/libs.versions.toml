@@ -17,6 +17,7 @@ p7zip = "1.7.2"
 commonsCompress = "1.26.2"
 coroutines = "1.10.2"
 xz = "1.10"
+mtDataFilesProvider = "v1.0.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -45,6 +46,7 @@ appiconloader = { group = "me.zhanghai.android.appiconloader", name = "appiconlo
 p7zip = { group = "com.github.hzy3774", name = "AndroidP7zip", version.ref = "p7zip" }
 commons-compress = { group = "org.apache.commons", name = "commons-compress", version.ref = "commonsCompress" }
 xz = { group = "org.tukaani", name = "xz", version.ref = "xz" }
+mt-data-files-provider = { group = "com.github.L-JINBIN", name = "MTDataFilesProvider", version.ref = "mtDataFilesProvider" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
