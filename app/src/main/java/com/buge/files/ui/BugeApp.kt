@@ -2278,6 +2278,7 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
     var installerDeclarationDialog by remember { mutableStateOf(false) }
     var fabStyleDialog by remember { mutableStateOf(false) }
     var paneModeDialog by remember { mutableStateOf(false) }
+    var defaultPageDialog by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
     val showAppearance = true
     val showAdvanced = true
@@ -2372,29 +2373,44 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
                 item { SettingsSection(language.t("behavior")) }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    SettingSwitch(language.t("compact"), settings.compactMode, 0, 8, icon = Icons.AutoMirrored.Outlined.List, supportingText = language.t("compact_summary")) { onSettingsChange(settings.copy(compactMode = it)) }
-                    SettingSwitch(language.t("thumbnails"), settings.showThumbnails, 1, 8, icon = Icons.Outlined.Image, supportingText = language.t("thumbnails_summary")) { onSettingsChange(settings.copy(showThumbnails = it)) }
-                    SettingSwitch(language.t("haptics"), settings.hapticFeedback, 2, 8, icon = Icons.Outlined.Vibration, supportingText = language.t("haptics_summary")) { onSettingsChange(settings.copy(hapticFeedback = it)) }
-                    SettingSwitch(language.t("show_recents"), settings.showRecents, 3, 8, icon = Icons.Outlined.FileOpen, supportingText = language.t("show_recents_summary")) { onSettingsChange(settings.copy(showRecents = it)) }
+                    SettingSwitch(language.t("compact"), settings.compactMode, 0, 10, icon = Icons.AutoMirrored.Outlined.List, supportingText = language.t("compact_summary")) { onSettingsChange(settings.copy(compactMode = it)) }
+                    SettingSwitch(language.t("thumbnails"), settings.showThumbnails, 1, 10, icon = Icons.Outlined.Image, supportingText = language.t("thumbnails_summary")) { onSettingsChange(settings.copy(showThumbnails = it)) }
+                    SettingSwitch(language.t("haptics"), settings.hapticFeedback, 2, 10, icon = Icons.Outlined.Vibration, supportingText = language.t("haptics_summary")) { onSettingsChange(settings.copy(hapticFeedback = it)) }
+                    SettingSwitch(language.t("show_recents"), settings.showRecents, 3, 10, icon = Icons.Outlined.FileOpen, supportingText = language.t("show_recents_summary")) { enabled ->
+                        onSettingsChange(
+                            settings.copy(
+                                showRecents = enabled,
+                                defaultDestination = if (!enabled && settings.defaultDestination == AppDestination.RECENTS) AppDestination.BROWSE else settings.defaultDestination
+                            )
+                        )
+                    }
                     SettingsActionCard(
                         title = language.t("create_button_style"),
                         summary = fabStyleLabel(language, settings.fabStyle),
                         icon = Icons.Outlined.Add,
                         index = 4,
-                        count = 8,
+                        count = 10,
                         onClick = { fabStyleDialog = true }
                     )
-                    SettingSwitch(language.t("highlight_last_visited"), settings.highlightLastVisited, 5, 8, icon = Icons.Outlined.Visibility, supportingText = language.t("highlight_last_visited_summary")) { onSettingsChange(settings.copy(highlightLastVisited = it)) }
-                    SettingSwitch(language.t("keep_search_on_enter"), settings.keepSearchOnEnter, 6, 8, icon = Icons.Outlined.Search, supportingText = language.t("keep_search_on_enter_summary")) { onSettingsChange(settings.copy(keepSearchOnEnter = it)) }
+                    SettingSwitch(language.t("highlight_last_visited"), settings.highlightLastVisited, 5, 10, icon = Icons.Outlined.Visibility, supportingText = language.t("highlight_last_visited_summary")) { onSettingsChange(settings.copy(highlightLastVisited = it)) }
+                    SettingSwitch(language.t("keep_search_on_enter"), settings.keepSearchOnEnter, 6, 10, icon = Icons.Outlined.Search, supportingText = language.t("keep_search_on_enter_summary")) { onSettingsChange(settings.copy(keepSearchOnEnter = it)) }
                     SettingsActionCard(
                         title = language.t("view"),
                         summary = paneModeLabel(language, settings.paneMode),
                         icon = Icons.AutoMirrored.Outlined.CompareArrows,
                         index = 7,
-                        count = 9,
+                        count = 10,
                         onClick = { paneModeDialog = true }
                     )
-                    SettingSwitch(language.t("show_parent_item"), settings.showParentItem, 8, 9, icon = Icons.Outlined.FolderOpen, supportingText = language.t("show_parent_item_summary")) { onSettingsChange(settings.copy(showParentItem = it)) }
+                    SettingSwitch(language.t("show_parent_item"), settings.showParentItem, 8, 10, icon = Icons.Outlined.FolderOpen, supportingText = language.t("show_parent_item_summary")) { onSettingsChange(settings.copy(showParentItem = it)) }
+                    SettingsActionCard(
+                        title = language.t("default_page"),
+                        summary = defaultDestinationLabel(language, settings.defaultDestination),
+                        icon = Icons.Outlined.Home,
+                        index = 9,
+                        count = 10,
+                        onClick = { defaultPageDialog = true }
+                    )
                 }
             }
             }
@@ -2541,6 +2557,16 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
             )
         }
 
+        if (defaultPageDialog) {
+            DefaultDestinationDialog(
+                language = language,
+                selected = settings.defaultDestination,
+                showRecents = settings.showRecents,
+                onSelect = { destination -> onSettingsChange(settings.copy(defaultDestination = destination)) },
+                onDismiss = { defaultPageDialog = false }
+            )
+        }
+
         if (showAboutDialog) {
             AboutDialog(language = language, onDismiss = { showAboutDialog = false })
         }
@@ -2657,6 +2683,35 @@ private fun FabStyleDialog(language: AppLanguage, selected: FabStyle, onSelect: 
                         label = fabStyleLabel(language, style),
                         selected = selected == style,
                         onSelect = { onSelect(style) }
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(language.t("done")) } }
+    )
+}
+
+private fun defaultDestinationLabel(language: AppLanguage, destination: AppDestination): String = when (destination) {
+    AppDestination.BROWSE -> language.t("browse")
+    AppDestination.RECENTS -> language.t("recents")
+    AppDestination.FAVORITES -> language.t("favorites")
+    AppDestination.STORAGE -> language.t("storage")
+    AppDestination.SETTINGS -> language.t("settings")
+}
+
+@Composable
+private fun DefaultDestinationDialog(language: AppLanguage, selected: AppDestination, showRecents: Boolean, onSelect: (AppDestination) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(language.t("default_page")) },
+        text = {
+            Column {
+                navigationItems(language, showRecents).forEach { item ->
+                    AppearanceOptionRow(
+                        label = item.third,
+                        selected = selected == item.first,
+                        icon = item.second,
+                        onSelect = { onSelect(item.first) }
                     )
                 }
             }
