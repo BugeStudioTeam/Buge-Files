@@ -474,6 +474,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (requested != AppDestination.BROWSE) {
             destination = requested
+            if (requested == AppDestination.STORAGE) refreshStorage()
             return
         }
         destination = AppDestination.BROWSE
@@ -559,6 +560,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         searchQuery = ""
         isSearching = false
         refresh(reportFailure = reportFailure)
+        if (destination == AppDestination.STORAGE) refreshStorage()
     }
 
     fun openBookmark(location: RootLocation) {
