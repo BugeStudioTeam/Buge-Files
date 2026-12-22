@@ -45,6 +45,8 @@
     <string name="view">视图</string>
     <string name="hidden">显示隐藏文件</string>
     <string name="show_parent_item">显示上级目录</string>
+    <string name="always_show_create_button">始终显示 + 按钮</string>
+    <string name="always_show_create_button_summary">滚动时保持新建按钮可见</string>
     <string name="show_parent_item_summary">在子文件夹中显示 .. 以返回上一级</string>
     <string name="sort_name">名称</string>
     <string name="sort_date">修改日期</string>
