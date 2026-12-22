@@ -49,7 +49,7 @@
     <string name="view">View</string>
     <string name="hidden">Show hidden files</string>
     <string name="show_parent_item">Show parent folder</string>
-    <string name="always_show_create_button">Always show + button</string>
+    <string name="always_show_create_button">Always show create button</string>
     <string name="always_show_create_button_summary">Keep the create button visible while scrolling</string>
     <string name="show_parent_item_summary">Show a .. item to go up in subfolders</string>
     <string name="thumbnails">Show thumbnails</string>
