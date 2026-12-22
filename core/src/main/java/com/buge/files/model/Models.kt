@@ -169,6 +169,7 @@ data class AppSettings(
     val allowTestPackages: Boolean = false,
     val installAllUsers: Boolean = false,
     val showRecents: Boolean = true,
+    val alwaysShowCreateButton: Boolean = false,
     val defaultDestination: AppDestination = AppDestination.BROWSE,
     val fabStyle: FabStyle = FabStyle.EXTENDED,
     val pureBlack: Boolean = false,
