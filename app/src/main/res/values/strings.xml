@@ -49,6 +49,8 @@
     <string name="view">View</string>
     <string name="hidden">Show hidden files</string>
     <string name="show_parent_item">Show parent folder</string>
+    <string name="always_show_create_button">Always show create button</string>
+    <string name="always_show_create_button_summary">Keep the create button visible while scrolling</string>
     <string name="show_parent_item_summary">Show a .. item to go up in subfolders</string>
     <string name="thumbnails">Show thumbnails</string>
     <string name="sort_name">Name</string>
@@ -244,6 +246,7 @@
     <string name="pane_default">Default</string>
     <string name="swipe_dual_pane">Swipe dual pane</string>
     <string name="set_as_default_page">Set as default page</string>
+    <string name="default_page">Default page</string>
     <string name="default_page_set">Default page set</string>
     <string name="dual_pane_summary">Show a second folder pane side by side</string>
     <string name="dual_pane_pick_folder">Pick a folder</string>

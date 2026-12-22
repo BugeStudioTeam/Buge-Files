@@ -37,6 +37,8 @@ class SettingsRepository(private val context: Context) {
         val allowTestPackages = booleanPreferencesKey("allow_test_packages")
         val installAllUsers = booleanPreferencesKey("install_all_users")
         val showRecents = booleanPreferencesKey("show_recents")
+        val alwaysShowCreateButton = booleanPreferencesKey("always_show_create_button")
+        val defaultDestination = stringPreferencesKey("default_destination")
         val fabStyle = stringPreferencesKey("fab_style")
         val pureBlack = booleanPreferencesKey("pure_black")
         val useSystemFont = booleanPreferencesKey("use_system_font")
@@ -79,6 +81,8 @@ class SettingsRepository(private val context: Context) {
             allowTestPackages = prefs[Keys.allowTestPackages] ?: false,
             installAllUsers = prefs[Keys.installAllUsers] ?: false,
             showRecents = prefs[Keys.showRecents] ?: true,
+            alwaysShowCreateButton = prefs[Keys.alwaysShowCreateButton] ?: false,
+            defaultDestination = enumValue(prefs[Keys.defaultDestination], AppDestination.BROWSE),
             fabStyle = enumValue(prefs[Keys.fabStyle], FabStyle.EXTENDED),
             pureBlack = prefs[Keys.pureBlack] ?: false,
             useSystemFont = prefs[Keys.useSystemFont] ?: false,
@@ -130,6 +134,8 @@ class SettingsRepository(private val context: Context) {
         prefs[Keys.allowTestPackages] = settings.allowTestPackages
         prefs[Keys.installAllUsers] = settings.installAllUsers
         prefs[Keys.showRecents] = settings.showRecents
+        prefs[Keys.alwaysShowCreateButton] = settings.alwaysShowCreateButton
+        prefs[Keys.defaultDestination] = settings.defaultDestination.name
         prefs[Keys.fabStyle] = settings.fabStyle.name
         prefs[Keys.pureBlack] = settings.pureBlack
         prefs[Keys.useSystemFont] = settings.useSystemFont
