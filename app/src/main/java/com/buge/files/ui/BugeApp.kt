@@ -327,6 +327,9 @@ fun BugeApp(
     var showTasks by remember { mutableStateOf(false) }
     var fabMenuExpanded by remember { mutableStateOf(false) }
     var createFabVisible by remember { mutableStateOf(true) }
+    LaunchedEffect(settings.alwaysShowCreateButton) {
+        if (settings.alwaysShowCreateButton) createFabVisible = true
+    }
     val activeTask = tasks.firstOrNull { it.id == viewModel.activeTaskId }
     val shizukuAvailable = viewModel.shizukuAvailable
     val shizukuPermission = viewModel.shizukuPermission
@@ -567,7 +570,7 @@ fun BugeApp(
                                         saveIncoming = saveIncoming,
                                         incomingCount = incomingUris.size,
                                         onSaveIncoming = onSaveIncoming,
-                                        onFabVisibilityChange = { createFabVisible = it },
+                                        onFabVisibilityChange = { visible -> createFabVisible = settings.alwaysShowCreateButton || visible },
                                         highlightLastVisited = settings.highlightLastVisited,
                                         lastLeftUri = viewModel.lastLeftUri,
                                         secondary = false,
@@ -611,7 +614,7 @@ fun BugeApp(
                                         saveIncoming = false,
                                         incomingCount = 0,
                                         onSaveIncoming = { _, _ -> },
-                                        onFabVisibilityChange = { createFabVisible = it },
+                                        onFabVisibilityChange = { visible -> createFabVisible = settings.alwaysShowCreateButton || visible },
                                         highlightLastVisited = settings.highlightLastVisited,
                                         lastLeftUri = viewModel.secondaryLastLeftUri,
                                         secondary = true,
@@ -2373,10 +2376,10 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
                 item { SettingsSection(language.t("behavior")) }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    SettingSwitch(language.t("compact"), settings.compactMode, 0, 10, icon = Icons.AutoMirrored.Outlined.List, supportingText = language.t("compact_summary")) { onSettingsChange(settings.copy(compactMode = it)) }
-                    SettingSwitch(language.t("thumbnails"), settings.showThumbnails, 1, 10, icon = Icons.Outlined.Image, supportingText = language.t("thumbnails_summary")) { onSettingsChange(settings.copy(showThumbnails = it)) }
-                    SettingSwitch(language.t("haptics"), settings.hapticFeedback, 2, 10, icon = Icons.Outlined.Vibration, supportingText = language.t("haptics_summary")) { onSettingsChange(settings.copy(hapticFeedback = it)) }
-                    SettingSwitch(language.t("show_recents"), settings.showRecents, 3, 10, icon = Icons.Outlined.FileOpen, supportingText = language.t("show_recents_summary")) { enabled ->
+                    SettingSwitch(language.t("compact"), settings.compactMode, 0, 11, icon = Icons.AutoMirrored.Outlined.List, supportingText = language.t("compact_summary")) { onSettingsChange(settings.copy(compactMode = it)) }
+                    SettingSwitch(language.t("thumbnails"), settings.showThumbnails, 1, 11, icon = Icons.Outlined.Image, supportingText = language.t("thumbnails_summary")) { onSettingsChange(settings.copy(showThumbnails = it)) }
+                    SettingSwitch(language.t("haptics"), settings.hapticFeedback, 2, 11, icon = Icons.Outlined.Vibration, supportingText = language.t("haptics_summary")) { onSettingsChange(settings.copy(hapticFeedback = it)) }
+                    SettingSwitch(language.t("show_recents"), settings.showRecents, 3, 11, icon = Icons.Outlined.FileOpen, supportingText = language.t("show_recents_summary")) { enabled ->
                         onSettingsChange(
                             settings.copy(
                                 showRecents = enabled,
@@ -2389,28 +2392,29 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
                         summary = fabStyleLabel(language, settings.fabStyle),
                         icon = Icons.Outlined.Add,
                         index = 4,
-                        count = 10,
+                        count = 11,
                         onClick = { fabStyleDialog = true }
                     )
-                    SettingSwitch(language.t("highlight_last_visited"), settings.highlightLastVisited, 5, 10, icon = Icons.Outlined.Visibility, supportingText = language.t("highlight_last_visited_summary")) { onSettingsChange(settings.copy(highlightLastVisited = it)) }
-                    SettingSwitch(language.t("keep_search_on_enter"), settings.keepSearchOnEnter, 6, 10, icon = Icons.Outlined.Search, supportingText = language.t("keep_search_on_enter_summary")) { onSettingsChange(settings.copy(keepSearchOnEnter = it)) }
+                    SettingSwitch(language.t("highlight_last_visited"), settings.highlightLastVisited, 5, 11, icon = Icons.Outlined.Visibility, supportingText = language.t("highlight_last_visited_summary")) { onSettingsChange(settings.copy(highlightLastVisited = it)) }
+                    SettingSwitch(language.t("keep_search_on_enter"), settings.keepSearchOnEnter, 6, 11, icon = Icons.Outlined.Search, supportingText = language.t("keep_search_on_enter_summary")) { onSettingsChange(settings.copy(keepSearchOnEnter = it)) }
                     SettingsActionCard(
                         title = language.t("view"),
                         summary = paneModeLabel(language, settings.paneMode),
                         icon = Icons.AutoMirrored.Outlined.CompareArrows,
                         index = 7,
-                        count = 10,
+                        count = 11,
                         onClick = { paneModeDialog = true }
                     )
-                    SettingSwitch(language.t("show_parent_item"), settings.showParentItem, 8, 10, icon = Icons.Outlined.FolderOpen, supportingText = language.t("show_parent_item_summary")) { onSettingsChange(settings.copy(showParentItem = it)) }
+                    SettingSwitch(language.t("show_parent_item"), settings.showParentItem, 8, 11, icon = Icons.Outlined.FolderOpen, supportingText = language.t("show_parent_item_summary")) { onSettingsChange(settings.copy(showParentItem = it)) }
                     SettingsActionCard(
                         title = language.t("default_page"),
                         summary = defaultDestinationLabel(language, settings.defaultDestination),
                         icon = Icons.Outlined.Home,
                         index = 9,
-                        count = 10,
+                        count = 11,
                         onClick = { defaultPageDialog = true }
                     )
+                    SettingSwitch(language.t("always_show_create_button"), settings.alwaysShowCreateButton, 10, 11, icon = Icons.Outlined.Add, supportingText = language.t("always_show_create_button_summary")) { onSettingsChange(settings.copy(alwaysShowCreateButton = it)) }
                 }
             }
             }
