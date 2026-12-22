@@ -81,7 +81,7 @@ class SettingsRepository(private val context: Context) {
             allowTestPackages = prefs[Keys.allowTestPackages] ?: false,
             installAllUsers = prefs[Keys.installAllUsers] ?: false,
             showRecents = prefs[Keys.showRecents] ?: true,
-            alwaysShowCreateButton = prefs[Keys.alwaysShowCreateButton]?.toBoolean() ?: false,
+            alwaysShowCreateButton = prefs[Keys.alwaysShowCreateButton] ?: false,
             defaultDestination = enumValue(prefs[Keys.defaultDestination], AppDestination.BROWSE),
             fabStyle = enumValue(prefs[Keys.fabStyle], FabStyle.EXTENDED),
             pureBlack = prefs[Keys.pureBlack] ?: false,
