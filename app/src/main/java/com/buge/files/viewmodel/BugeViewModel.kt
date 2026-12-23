@@ -587,6 +587,32 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         refresh(reportFailure = true)
     }
 
+    fun openExternalFolder(uri: Uri, name: String) {
+        returnDestination = null
+        lastLeftUri = null
+        navigationDirection = NavigationDirection.FORWARD
+        flushArchives()
+        destination = AppDestination.BROWSE
+        val owner = owningRoot(uri)
+        val rootUri = owner?.uri ?: uri
+        val rootLabel = owner?.label ?: name
+        _currentRoot.value = owner ?: RootLocation(rootUri, rootLabel)
+        val path = mutableListOf(RootLocation(rootUri, rootLabel))
+        if (uri != rootUri) {
+            val segments = childSegments(rootUri, uri)
+            var currentUri = rootUri
+            segments.forEachIndexed { index, segment ->
+                currentUri = childUri(currentUri, uri, index, segments.size)
+                path += RootLocation(currentUri, segment)
+            }
+        }
+        navigationPath = path
+        selection = emptySet()
+        searchQuery = ""
+        isSearching = false
+        refresh(reportFailure = true)
+    }
+
     private fun owningRoot(uri: Uri): RootLocation? {
         val available = _roots.value
         if (SmbUri.isSmb(uri)) {
