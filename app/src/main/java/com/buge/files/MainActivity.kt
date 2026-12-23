@@ -116,7 +116,7 @@ class MainActivity : ComponentActivity() {
                 }
             )
         }
-        handleViewIntent(intent)
+        if (savedInstanceState == null) handleViewIntent(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
