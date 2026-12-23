@@ -26,6 +26,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.content.FileProvider
+import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import java.io.File
@@ -115,14 +116,38 @@ class MainActivity : ComponentActivity() {
                 }
             )
         }
-        if (intent?.action == Intent.ACTION_VIEW) {
-            intent.data?.let { uri ->
-                val name = displayName(uri)
-                val mime = contentResolver.getType(uri)
+        handleViewIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleViewIntent(intent)
+    }
+
+    private fun handleViewIntent(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_VIEW) return
+        val uri = intent.data ?: return
+        val name = displayName(uri)
+        val mime = contentResolver.getType(uri)
+        val directory = isDirectoryUri(uri, mime)
+        window.decorView.post {
+            if (directory) {
+                viewModel.openExternalFolder(uri, name)
+            } else {
                 val entry = FileEntry(uri, name, mime, false, 0L, 0L)
-                window.decorView.post { viewModel.openEntry(entry) { openFile(it) } }
+                viewModel.openEntry(entry) { openFile(it) }
             }
         }
+    }
+
+    private fun isDirectoryUri(uri: Uri, mime: String?): Boolean {
+        if (mime in setOf("inode/directory", "resource/folder", "vnd.android.document/directory")) return true
+        if (uri.scheme == ContentResolver.SCHEME_FILE) {
+            return runCatching { File(uri.path.orEmpty()).isDirectory }.getOrDefault(false)
+        }
+        val document = DocumentFile.fromSingleUri(this, uri) ?: DocumentFile.fromTreeUri(this, uri)
+        return document?.isDirectory == true
     }
 
     private fun displayName(uri: Uri): String {
