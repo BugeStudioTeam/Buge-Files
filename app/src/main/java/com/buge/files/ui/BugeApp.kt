@@ -2356,17 +2356,12 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
     var paneModeDialog by remember { mutableStateOf(false) }
     var defaultPageDialog by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
-    val showAppearance = true
-    val showAdvanced = true
-    val showBehavior = true
-    val showInstallation = true
-    val showAbout = true
 
     Box(modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item { Text(language.t("settings"), style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(bottom = 4.dp)) }
-            if (showAppearance) {
-                item { SettingsSection(language.t("appearance")) }
+
+            item { SettingsSection(language.t("appearance")) }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     SettingsActionCard(
@@ -2397,16 +2392,75 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
                     SettingSwitch(language.t("system_font"), settings.useSystemFont, 4, 5, icon = Icons.Outlined.Description, supportingText = language.t("system_font_summary")) { onSettingsChange(settings.copy(useSystemFont = it)) }
                 }
             }
+
+            item { SettingsSection(language.t("navigation")) }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SettingsActionCard(
+                        title = language.t("view"),
+                        summary = paneModeLabel(language, settings.paneMode),
+                        icon = Icons.AutoMirrored.Outlined.CompareArrows,
+                        index = 0,
+                        count = 5,
+                        onClick = { paneModeDialog = true }
+                    )
+                    SettingsActionCard(
+                        title = language.t("default_page"),
+                        summary = defaultDestinationLabel(language, settings.defaultDestination),
+                        icon = Icons.Outlined.Home,
+                        index = 1,
+                        count = 5,
+                        onClick = { defaultPageDialog = true }
+                    )
+                    SettingSwitch(language.t("show_recents"), settings.showRecents, 2, 5, icon = Icons.Outlined.FileOpen, supportingText = language.t("show_recents_summary")) { enabled ->
+                        onSettingsChange(
+                            settings.copy(
+                                showRecents = enabled,
+                                defaultDestination = if (!enabled && settings.defaultDestination == AppDestination.RECENTS) AppDestination.BROWSE else settings.defaultDestination
+                            )
+                        )
+                    }
+                    SettingSwitch(language.t("compact_search_button"), settings.compactSearchButton, 3, 5, icon = Icons.Outlined.Search, supportingText = language.t("compact_search_button_summary")) { onSettingsChange(settings.copy(compactSearchButton = it)) }
+                    SettingSwitch(language.t("keep_search_on_enter"), settings.keepSearchOnEnter, 4, 5, icon = Icons.Outlined.Search, supportingText = language.t("keep_search_on_enter_summary")) { onSettingsChange(settings.copy(keepSearchOnEnter = it)) }
+                }
             }
-            if (showAdvanced) {
-                item { SettingsSection(language.t("advanced")) }
+
+            item { SettingsSection(language.t("file_list")) }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SettingSwitch(language.t("compact"), settings.compactMode, 0, 5, icon = Icons.AutoMirrored.Outlined.List, supportingText = language.t("compact_summary")) { onSettingsChange(settings.copy(compactMode = it)) }
+                    SettingSwitch(language.t("thumbnails"), settings.showThumbnails, 1, 5, icon = Icons.Outlined.Image, supportingText = language.t("thumbnails_summary")) { onSettingsChange(settings.copy(showThumbnails = it)) }
+                    SettingSwitch(language.t("hidden"), settings.showHidden, 2, 5, icon = Icons.Outlined.Visibility, supportingText = language.t("hidden_summary")) { onSettingsChange(settings.copy(showHidden = it)) }
+                    SettingSwitch(language.t("show_parent_item"), settings.showParentItem, 3, 5, icon = Icons.Outlined.FolderOpen, supportingText = language.t("show_parent_item_summary")) { onSettingsChange(settings.copy(showParentItem = it)) }
+                    SettingSwitch(language.t("highlight_last_visited"), settings.highlightLastVisited, 4, 5, icon = Icons.Outlined.Visibility, supportingText = language.t("highlight_last_visited_summary")) { onSettingsChange(settings.copy(highlightLastVisited = it)) }
+                }
+            }
+
+            item { SettingsSection(language.t("controls")) }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SettingsActionCard(
+                        title = language.t("create_button_style"),
+                        summary = fabStyleLabel(language, settings.fabStyle),
+                        icon = Icons.Outlined.Add,
+                        index = 0,
+                        count = 4,
+                        onClick = { fabStyleDialog = true }
+                    )
+                    SettingSwitch(language.t("always_show_create_button"), settings.alwaysShowCreateButton, 1, 4, icon = Icons.Outlined.Add, supportingText = language.t("always_show_create_button_summary")) { onSettingsChange(settings.copy(alwaysShowCreateButton = it)) }
+                    SettingSwitch(language.t("haptics"), settings.hapticFeedback, 2, 4, icon = Icons.Outlined.Vibration, supportingText = language.t("haptics_summary")) { onSettingsChange(settings.copy(hapticFeedback = it)) }
+                    SettingSwitch(language.t("show_operation_messages"), settings.showOperationMessages, 3, 4, icon = Icons.Outlined.Info, supportingText = language.t("show_operation_messages_summary")) { onSettingsChange(settings.copy(showOperationMessages = it)) }
+                }
+            }
+
+            item { SettingsSection(language.t("advanced")) }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     SettingSwitch(
                         label = language.t("root_access"),
                         checked = settings.rootAccess && rootAvailable,
                         index = 0,
-                        count = 5,
+                        count = 4,
                         enabled = rootAvailable,
                         icon = Icons.Outlined.Security,
                         supportingText = if (rootAvailable) language.t("root_access_summary") else language.t("root_unavailable")
@@ -2415,7 +2469,7 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
                         label = language.t("shizuku_access"),
                         checked = settings.shizukuAccess && shizukuPermission,
                         index = 1,
-                        count = 5,
+                        count = 4,
                         enabled = shizukuAvailable,
                         icon = Icons.Outlined.Terminal,
                         supportingText = when {
@@ -2436,65 +2490,15 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
                         summary = language.t("root_command_summary"),
                         icon = Icons.Outlined.Code,
                         index = 2,
-                        count = 5,
+                        count = 4,
                         trailingText = settings.rootCommand,
                         onClick = { rootCommandDialog = true }
                     )
-                    SettingSwitch(language.t("hidden"), settings.showHidden, 3, 5, icon = Icons.Outlined.Visibility, supportingText = language.t("hidden_summary")) { onSettingsChange(settings.copy(showHidden = it)) }
-                    SettingSwitch(language.t("auto_remount"), settings.autoRemount, 4, 5, enabled = rootAvailable, icon = Icons.Outlined.Terminal, supportingText = language.t("auto_remount_summary")) { onSettingsChange(settings.copy(autoRemount = it)) }
+                    SettingSwitch(language.t("auto_remount"), settings.autoRemount, 3, 4, enabled = rootAvailable, icon = Icons.Outlined.Terminal, supportingText = language.t("auto_remount_summary")) { onSettingsChange(settings.copy(autoRemount = it)) }
                 }
             }
-            }
-            if (showBehavior) {
-                item { SettingsSection(language.t("behavior")) }
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    SettingSwitch(language.t("compact"), settings.compactMode, 0, 13, icon = Icons.AutoMirrored.Outlined.List, supportingText = language.t("compact_summary")) { onSettingsChange(settings.copy(compactMode = it)) }
-                    SettingSwitch(language.t("thumbnails"), settings.showThumbnails, 1, 13, icon = Icons.Outlined.Image, supportingText = language.t("thumbnails_summary")) { onSettingsChange(settings.copy(showThumbnails = it)) }
-                    SettingSwitch(language.t("haptics"), settings.hapticFeedback, 2, 13, icon = Icons.Outlined.Vibration, supportingText = language.t("haptics_summary")) { onSettingsChange(settings.copy(hapticFeedback = it)) }
-                    SettingSwitch(language.t("show_recents"), settings.showRecents, 3, 13, icon = Icons.Outlined.FileOpen, supportingText = language.t("show_recents_summary")) { enabled ->
-                        onSettingsChange(
-                            settings.copy(
-                                showRecents = enabled,
-                                defaultDestination = if (!enabled && settings.defaultDestination == AppDestination.RECENTS) AppDestination.BROWSE else settings.defaultDestination
-                            )
-                        )
-                    }
-                    SettingsActionCard(
-                        title = language.t("create_button_style"),
-                        summary = fabStyleLabel(language, settings.fabStyle),
-                        icon = Icons.Outlined.Add,
-                        index = 4,
-                        count = 13,
-                        onClick = { fabStyleDialog = true }
-                    )
-                    SettingSwitch(language.t("highlight_last_visited"), settings.highlightLastVisited, 5, 13, icon = Icons.Outlined.Visibility, supportingText = language.t("highlight_last_visited_summary")) { onSettingsChange(settings.copy(highlightLastVisited = it)) }
-                    SettingSwitch(language.t("keep_search_on_enter"), settings.keepSearchOnEnter, 6, 13, icon = Icons.Outlined.Search, supportingText = language.t("keep_search_on_enter_summary")) { onSettingsChange(settings.copy(keepSearchOnEnter = it)) }
-                    SettingsActionCard(
-                        title = language.t("view"),
-                        summary = paneModeLabel(language, settings.paneMode),
-                        icon = Icons.AutoMirrored.Outlined.CompareArrows,
-                        index = 7,
-                        count = 13,
-                        onClick = { paneModeDialog = true }
-                    )
-                    SettingSwitch(language.t("show_parent_item"), settings.showParentItem, 8, 13, icon = Icons.Outlined.FolderOpen, supportingText = language.t("show_parent_item_summary")) { onSettingsChange(settings.copy(showParentItem = it)) }
-                    SettingsActionCard(
-                        title = language.t("default_page"),
-                        summary = defaultDestinationLabel(language, settings.defaultDestination),
-                        icon = Icons.Outlined.Home,
-                        index = 9,
-                        count = 13,
-                        onClick = { defaultPageDialog = true }
-                    )
-                    SettingSwitch(language.t("always_show_create_button"), settings.alwaysShowCreateButton, 10, 13, icon = Icons.Outlined.Add, supportingText = language.t("always_show_create_button_summary")) { onSettingsChange(settings.copy(alwaysShowCreateButton = it)) }
-                    SettingSwitch(language.t("show_operation_messages"), settings.showOperationMessages, 11, 13, icon = Icons.Outlined.Info, supportingText = language.t("show_operation_messages_summary")) { onSettingsChange(settings.copy(showOperationMessages = it)) }
-                    SettingSwitch(language.t("compact_search_button"), settings.compactSearchButton, 12, 13, icon = Icons.Outlined.Search, supportingText = language.t("compact_search_button_summary")) { onSettingsChange(settings.copy(compactSearchButton = it)) }
-                }
-            }
-            }
-            if (showInstallation) {
-                item { SettingsSection(language.t("installation")) }
+
+            item { SettingsSection(language.t("installation")) }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     SettingSwitch(
@@ -2529,9 +2533,8 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
                     SettingSwitch(language.t("install_all_users"), settings.installAllUsers, 5, 6, icon = Icons.Outlined.People, supportingText = language.t("install_all_users_summary")) { onSettingsChange(settings.copy(installAllUsers = it)) }
                 }
             }
-            }
-            if (showAbout) {
-                item { SettingsSection(language.t("about")) }
+
+            item { SettingsSection(language.t("about")) }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     SettingsActionCard(
@@ -2555,9 +2558,7 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
                     }
                 }
             }
-            }
         }
-
 
         when (appearanceDialog) {
             AppearanceDialog.THEME -> ThemeSettingsDialog(
