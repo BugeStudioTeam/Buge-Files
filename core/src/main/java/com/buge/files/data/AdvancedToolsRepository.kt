@@ -534,6 +534,21 @@ fun FileEntry.isImageFile(): Boolean = mimeType.orEmpty().startsWith("image/") |
 fun FileEntry.isVideoFile(): Boolean = mimeType.orEmpty().startsWith("video/") || extension in setOf("mp4", "mkv", "webm", "avi", "mov", "3gp", "m4v", "flv", "wmv")
 fun FileEntry.isAudioFile(): Boolean = mimeType.orEmpty().startsWith("audio/") || extension in setOf("mp3", "wav", "flac", "aac", "ogg", "m4a", "opus", "wma")
 fun FileEntry.isZipContainer(): Boolean = extension in setOf("zip", "apk", "jar", "epub", "cbz", "7z", "rar", "tar", "gz", "tgz", "xz", "txz", "bz2", "tbz", "tbz2")
+fun FileEntry.detectedEditorFormat(): String = when (extension) {
+    "md", "markdown" -> "Markdown"
+    "html", "htm" -> "HTML"
+    "xml" -> "XML"
+    "json" -> "JSON"
+    "kt", "kts" -> "Kotlin"
+    "java" -> "Java"
+    "py" -> "Python"
+    "js", "jsx" -> "JavaScript"
+    "ts", "tsx" -> "TypeScript"
+    "css" -> "CSS"
+    "sql" -> "SQL"
+    "c", "cpp", "h", "hpp" -> "C/C++"
+    else -> "Text"
+}
 fun FileEntry.isEditableText(): Boolean = mimeType.orEmpty().startsWith("text/") || extension in setOf("kt", "kts", "java", "xml", "json", "yaml", "yml", "properties", "gradle", "md", "txt", "csv", "html", "css", "js", "ts", "tsx", "jsx", "py", "sh", "sql", "c", "cpp", "h", "hpp", "go", "rs", "toml", "ini", "log")
 fun FileEntry.isThumbnailSafe(): Boolean {
     if (isDirectory) return false
