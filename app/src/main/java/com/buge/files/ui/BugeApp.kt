@@ -1560,7 +1560,6 @@ private fun BrowseScreen(
                         } else {
                             if (text != viewModel.searchQuery) viewModel.updateSearch(text)
                             viewModel.setSearchActive(text.isNotBlank())
-                            if (text.isBlank() && compactSearch) onCompactSearchExpandedChange(false)
                         }
                     },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (compact) 2.dp else 6.dp),
