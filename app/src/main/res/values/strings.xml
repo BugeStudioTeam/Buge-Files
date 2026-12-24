@@ -51,6 +51,10 @@
     <string name="show_parent_item">Show parent folder</string>
     <string name="always_show_create_button">Always show create button</string>
     <string name="always_show_create_button_summary">Keep the create button visible while scrolling</string>
+    <string name="show_operation_messages">Show operation messages</string>
+    <string name="show_operation_messages_summary">Show a message after copying, moving, deleting or renaming</string>
+    <string name="compact_search_button">Collapse search to a button</string>
+    <string name="compact_search_button_summary">Show only a search button until you tap it</string>
     <string name="show_parent_item_summary">Show a .. item to go up in subfolders</string>
     <string name="thumbnails">Show thumbnails</string>
     <string name="sort_name">Name</string>
@@ -89,6 +93,9 @@
     <string name="root_unavailable">Root access is not available on this device</string>
     <string name="root_directory">Root directory</string>
     <string name="behavior">Behavior</string>
+    <string name="navigation">Navigation</string>
+    <string name="file_list">File list</string>
+    <string name="controls">Controls</string>
     <string name="compact">Compact lists</string>
     <string name="haptics">Haptic feedback</string>
     <string name="about">About</string>

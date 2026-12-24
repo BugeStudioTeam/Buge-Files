@@ -294,6 +294,7 @@ fun BugeApp(
     onOpenWithType: (FileEntry, String) -> Unit = { entry, _ -> onOpenFile(entry) },
     onOpenWithPackage: (FileEntry, String, String) -> Unit = { entry, _, _ -> onOpenFile(entry) },
     onInstallApk: (FileEntry) -> Unit,
+    onInstallApkWithProfiles: (FileEntry, Set<Int>) -> Unit = { _, _ -> },
     onShareFiles: (List<FileEntry>) -> Unit,
     pickOnly: Boolean = false,
     saveIncoming: Boolean = false,
@@ -329,6 +330,8 @@ fun BugeApp(
     var showTasks by remember { mutableStateOf(false) }
     var fabMenuExpanded by remember { mutableStateOf(false) }
     var createFabVisible by remember { mutableStateOf(true) }
+    var compactSearchExpanded by remember { mutableStateOf(!settings.compactSearchButton) }
+    LaunchedEffect(settings.compactSearchButton) { compactSearchExpanded = !settings.compactSearchButton }
     LaunchedEffect(settings.alwaysShowCreateButton) {
         if (settings.alwaysShowCreateButton) createFabVisible = true
     }
@@ -444,6 +447,8 @@ fun BugeApp(
                                 }
                             },
                             onChangeView = { viewModel.setViewMode(if (settings.viewMode == ViewMode.LIST) ViewMode.GRID else ViewMode.LIST) },
+                            showSearchButton = settings.compactSearchButton && !compactSearchExpanded,
+                            onSearch = { compactSearchExpanded = true },
                             onClearSelection = { if (activeSecondary) viewModel.clearSecondarySelection() else viewModel.clearSelection() },
                             onSelectAll = { if (activeSecondary) viewModel.selectAllSecondary() else viewModel.selectAll() },
                             onCopy = {
@@ -552,6 +557,9 @@ fun BugeApp(
                                         compact = settings.compactMode || settings.paneMode == PaneMode.DUAL,
                                         showThumbnails = settings.showThumbnails,
                                         showParentItem = settings.showParentItem,
+                                        compactSearch = settings.compactSearchButton,
+                                        compactSearchExpanded = compactSearchExpanded,
+                                        onCompactSearchExpandedChange = { compactSearchExpanded = it },
                                         activeTask = activeTask,
                                         taskCount = tasks.size,
                                         selection = viewModel.selection,
@@ -568,6 +576,7 @@ fun BugeApp(
                                         onInfo = viewModel::showInfo,
                                         onToggleBookmark = { viewModel.navigationPath.lastOrNull()?.let(viewModel::toggleBookmark) },
                                         onPaste = viewModel::paste,
+                                        onCancelTask = { activeTask?.let { viewModel.cancelTask(it.id) } },
                                         onNavigate = viewModel::navigateTo,
                                         saveIncoming = saveIncoming,
                                         incomingCount = incomingUris.size,
@@ -596,6 +605,9 @@ fun BugeApp(
                                         compact = settings.compactMode || settings.paneMode == PaneMode.DUAL,
                                         showThumbnails = settings.showThumbnails,
                                         showParentItem = settings.showParentItem,
+                                        compactSearch = settings.compactSearchButton,
+                                        compactSearchExpanded = compactSearchExpanded,
+                                        onCompactSearchExpandedChange = { compactSearchExpanded = it },
                                         activeTask = activeTask,
                                         taskCount = tasks.size,
                                         selection = viewModel.secondarySelection,
@@ -612,6 +624,7 @@ fun BugeApp(
                                         onInfo = viewModel::showInfo,
                                         onToggleBookmark = { viewModel.secondaryPath.lastOrNull()?.let(viewModel::toggleBookmark) },
                                         onPaste = viewModel::paste,
+                                        onCancelTask = { activeTask?.let { viewModel.cancelTask(it.id) } },
                                         onNavigate = viewModel::navigateSecondaryTo,
                                         saveIncoming = false,
                                         incomingCount = 0,
@@ -855,6 +868,9 @@ fun BugeApp(
                 installing = viewModel.installInProgress,
                 installed = viewModel.installCompleted,
                 language = language,
+                bundlePackages = viewModel.apkBundlePackages,
+                selectedPackages = viewModel.apkSelectedPackages,
+                onTogglePackage = viewModel::toggleApkPackage,
                 onInstall = { onInstallApk(file) },
                 onOpen = {
                     val packageName = viewModel.apkMetadata?.packageName
@@ -864,6 +880,43 @@ fun BugeApp(
                     }
                 },
                 onDismiss = viewModel::dismissApk
+            )
+        }
+        viewModel.apkInstallPrompt?.let { prompt ->
+            var selectedProfileIds by remember(prompt) { mutableStateOf(prompt.selected) }
+            AlertDialog(
+                onDismissRequest = viewModel::dismissApkInstallPrompt,
+                title = { Text("Install to profiles") },
+                text = {
+                    Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
+                        prompt.profiles.forEach { profile ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().clickable {
+                                    selectedProfileIds = if (profile.id in selectedProfileIds) selectedProfileIds - profile.id else selectedProfileIds + profile.id
+                                },
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = profile.id in selectedProfileIds,
+                                    onCheckedChange = { checked ->
+                                        selectedProfileIds = if (checked) selectedProfileIds + profile.id else selectedProfileIds - profile.id
+                                    }
+                                )
+                                Text("${profile.name} (${profile.id})", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            onInstallApkWithProfiles(prompt.file, selectedProfileIds)
+                            viewModel.dismissApkInstallPrompt()
+                        },
+                        enabled = selectedProfileIds.isNotEmpty()
+                    ) { Text(language.t("install")) }
+                },
+                dismissButton = { TextButton(onClick = viewModel::dismissApkInstallPrompt) { Text(language.t("cancel")) } }
             )
         }
         if (viewModel.smbDialogVisible) {
@@ -883,9 +936,11 @@ fun BugeApp(
             CodeEditorScreen(
                 file = file,
                 content = viewModel.editorText,
+                format = viewModel.editorFormat,
                 loading = viewModel.editorLoading,
                 language = language,
                 onContentChange = viewModel::updateEditorText,
+                onFormatChange = viewModel::updateEditorFormat,
                 onSave = viewModel::saveEditor,
                 onSaveAs = viewModel::saveEditorAs,
                 onDismiss = viewModel::dismissEditor
@@ -970,7 +1025,7 @@ private fun BugeTopBar(
     canExtract: Boolean, onExtract: () -> Unit,
     canOpenWith: Boolean, onOpenWith: () -> Unit, onOpenAs: () -> Unit,
     rootMenuExpanded: Boolean, onAddLocation: () -> Unit, onAddSmb: () -> Unit, onRemoveRoot: (RootLocation) -> Unit,
-    onSetDefaultPage: () -> Unit
+    onSetDefaultPage: () -> Unit, showSearchButton: Boolean = false, onSearch: () -> Unit = {}
 ) {
     val title = when { selectionCount > 0 -> "$selectionCount ${language.t("items")}"; else -> titleText }
     var selectionMenu by remember { mutableStateOf(false) }
@@ -1023,6 +1078,7 @@ private fun BugeTopBar(
                     }
                 }
                 else -> {
+                    if (showSearchButton) IconButton(onClick = onSearch) { Icon(Icons.Outlined.Search, language.t("search")) }
                     IconButton(onClick = onChangeView) { Icon(if (viewMode == ViewMode.LIST) Icons.Outlined.GridView else Icons.AutoMirrored.Outlined.List, language.t("view")) }
                     Box {
                         IconButton(onClick = { overflowMenu = true }) { Icon(Icons.Outlined.MoreVert, language.t("more")) }
@@ -1194,11 +1250,11 @@ private suspend fun AwaitPointerEventScope.awaitLongPressIgnoringConsumption(poi
 @Composable
 private fun BrowseScreen(
     viewModel: BugeViewModel, modifier: Modifier, language: AppLanguage, root: RootLocation?, directStorageAvailable: Boolean, path: List<RootLocation>, entries: List<FileEntry>,
-    searchActive: Boolean, searchPath: String?, isLoading: Boolean, viewMode: ViewMode, compact: Boolean, showThumbnails: Boolean, showParentItem: Boolean, activeTask: FileTask?, taskCount: Int, isBookmarked: Boolean, collapseOnSearch: Boolean,
+    searchActive: Boolean, searchPath: String?, isLoading: Boolean, viewMode: ViewMode, compact: Boolean, showThumbnails: Boolean, showParentItem: Boolean, compactSearch: Boolean, compactSearchExpanded: Boolean, onCompactSearchExpandedChange: (Boolean) -> Unit, activeTask: FileTask?, taskCount: Int, isBookmarked: Boolean, collapseOnSearch: Boolean,
     selection: Set<Uri>, onSelectionChange: (Set<Uri>) -> Unit,
     onRequestFolder: () -> Unit, onRequestDirectStorage: () -> Unit, selectionActive: Boolean, onOpenDirectory: (FileEntry) -> Unit, onOpenFile: (FileEntry) -> Unit,
     onToggleSelection: (FileEntry) -> Unit, isSelected: (FileEntry) -> Boolean, onInfo: (FileEntry) -> Unit,
-    onToggleBookmark: () -> Unit, onPaste: () -> Unit, onNavigate: (Int) -> Unit,
+    onToggleBookmark: () -> Unit, onPaste: () -> Unit, onCancelTask: () -> Unit = {}, onNavigate: (Int) -> Unit,
     saveIncoming: Boolean, incomingCount: Int, onSaveIncoming: suspend (Uri, Boolean) -> Unit,
     onFabVisibilityChange: (Boolean) -> Unit,
     highlightLastVisited: Boolean,
@@ -1426,6 +1482,18 @@ private fun BrowseScreen(
         onOpenDirectory(entry)
     }
     val scope = rememberCoroutineScope()
+    if (!secondary && compactSearch && compactSearchExpanded) {
+        BackHandler {
+            if (selectionActive) {
+                onSelectionChange(emptySet())
+            } else {
+                browseSearchText.setTextAndPlaceCursorAtEnd("")
+                viewModel.setSearchActive(false)
+                onCompactSearchExpandedChange(false)
+                scope.launch { browseSearchState.animateToCollapsed() }
+            }
+        }
+    }
     val clearSearchOnOpen: () -> Unit = {
         if (searchActive) {
             browseSearchText.setTextAndPlaceCursorAtEnd("")
@@ -1479,90 +1547,92 @@ private fun BrowseScreen(
         if (secondary && path.isEmpty()) {
             SecondaryPanePlaceholder(language, onPick = onPaneActivate)
         } else {
-            BugeSearchBar(
-                textFieldState = browseSearchText,
-                searchBarState = browseSearchState,
-                placeholder = language.t("search"),
-                clearOnCollapse = false,
-                collapseOnSearch = collapseOnSearch,
-                onQueryChange = { text ->
-                    if (secondary) {
-                        onPaneActivate()
-                    } else {
-                        if (text != viewModel.searchQuery) viewModel.updateSearch(text)
-                        viewModel.setSearchActive(text.isNotBlank())
-                    }
-                },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (compact) 2.dp else 6.dp),
-                content = {
-                    val closeSearchAndOpen: (FileEntry) -> Unit = { entry ->
-                        browseSearchText.setTextAndPlaceCursorAtEnd("")
-                        viewModel.setSearchActive(false)
-                        scope.launch { browseSearchState.animateToCollapsed() }
-                        if (entry.isDirectory) onOpenDirectory(entry) else onOpenFile(entry)
-                    }
-                    if (viewMode == ViewMode.LIST) {
-                        LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 8.dp)) {
-                            if (isLoading) {
-                                item { SearchLoadingState(language, searchPath) }
-                            } else if (entries.isEmpty()) {
-                                item { Text(language.t("no_results"), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center) }
+            if (!compactSearch || compactSearchExpanded) {
+                BugeSearchBar(
+                    textFieldState = browseSearchText,
+                    searchBarState = browseSearchState,
+                    placeholder = language.t("search"),
+                    clearOnCollapse = false,
+                    collapseOnSearch = collapseOnSearch,
+                    onQueryChange = { text ->
+                        if (secondary) {
+                            onPaneActivate()
+                        } else {
+                            if (text != viewModel.searchQuery) viewModel.updateSearch(text)
+                            viewModel.setSearchActive(text.isNotBlank())
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (compact) 2.dp else 6.dp),
+                    content = {
+                        val closeSearchAndOpen: (FileEntry) -> Unit = { entry ->
+                            browseSearchText.setTextAndPlaceCursorAtEnd("")
+                            viewModel.setSearchActive(false)
+                            scope.launch { browseSearchState.animateToCollapsed() }
+                            if (entry.isDirectory) onOpenDirectory(entry) else onOpenFile(entry)
+                        }
+                        if (viewMode == ViewMode.LIST) {
+                            LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 8.dp)) {
+                                if (isLoading) {
+                                    item { SearchLoadingState(language, searchPath) }
+                                } else if (entries.isEmpty()) {
+                                    item { Text(language.t("no_results"), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center) }
+                                }
+                                items(entries, key = { it.uri.toString() }) { entry ->
+                                    FileListItem(
+                                        entry = entry,
+                                        language = language,
+                                        compact = compact,
+                                        selected = isSelected(entry),
+                                        selectionActive = selectionActive,
+                                        onOpenDirectory = closeSearchAndOpen,
+                                        onOpenFile = closeSearchAndOpen,
+                                        onToggleSelection = onToggleSelection,
+                                        onInfo = onInfo,
+                                        showThumbnails = showThumbnails,
+                                        thumbnailSource = viewModel::thumbnailSource,
+                                        onNeedThumbnail = viewModel::loadThumbnail,
+                                        thumbnailVersion = viewModel.thumbnailVersion,
+                                        highlighted = false,
+                                        onLongPress = { onToggleSelection(it) }
+                                    )
+                                }
                             }
-                            items(entries, key = { it.uri.toString() }) { entry ->
-                                FileListItem(
-                                    entry = entry,
-                                    language = language,
-                                    compact = compact,
-                                    selected = isSelected(entry),
-                                    selectionActive = selectionActive,
-                                    onOpenDirectory = closeSearchAndOpen,
-                                    onOpenFile = closeSearchAndOpen,
-                                    onToggleSelection = onToggleSelection,
-                                    onInfo = onInfo,
-                                    showThumbnails = showThumbnails,
-                                    thumbnailSource = viewModel::thumbnailSource,
-                                    onNeedThumbnail = viewModel::loadThumbnail,
-                                    thumbnailVersion = viewModel.thumbnailVersion,
-                                    highlighted = false,
-                                    onLongPress = { onToggleSelection(it) }
-                                )
+                        } else {
+                            LazyVerticalGrid(
+                                columns = GridCells.Adaptive(if (compact) 110.dp else 145.dp),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp),
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                if (isLoading) {
+                                    item(span = { GridItemSpan(maxLineSpan) }) { SearchLoadingState(language, searchPath) }
+                                } else if (entries.isEmpty()) {
+                                    item(span = { GridItemSpan(maxLineSpan) }) { Text(language.t("no_results"), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center) }
+                                }
+                                items(entries, key = { it.uri.toString() }) { entry ->
+                                    FileGridItem(
+                                        entry = entry,
+                                        language = language,
+                                        selected = isSelected(entry),
+                                        selectionActive = selectionActive,
+                                        onOpenDirectory = closeSearchAndOpen,
+                                        onOpenFile = closeSearchAndOpen,
+                                        onToggleSelection = onToggleSelection,
+                                        onInfo = onInfo,
+                                        showThumbnails = showThumbnails,
+                                        thumbnailSource = viewModel::thumbnailSource,
+                                        onNeedThumbnail = viewModel::loadThumbnail,
+                                        thumbnailVersion = viewModel.thumbnailVersion,
+                                        highlighted = false,
+                                        onLongPress = { onToggleSelection(it) }
+                                    )
+                                }
                             }
                         }
-                    } else {
-                        LazyVerticalGrid(
-                            columns = GridCells.Adaptive(if (compact) 110.dp else 145.dp),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp),
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            if (isLoading) {
-                                item(span = { GridItemSpan(maxLineSpan) }) { SearchLoadingState(language, searchPath) }
-                            } else if (entries.isEmpty()) {
-                                item(span = { GridItemSpan(maxLineSpan) }) { Text(language.t("no_results"), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center) }
-                            }
-                            items(entries, key = { it.uri.toString() }) { entry ->
-                                FileGridItem(
-                                    entry = entry,
-                                    language = language,
-                                    selected = isSelected(entry),
-                                    selectionActive = selectionActive,
-                                    onOpenDirectory = closeSearchAndOpen,
-                                    onOpenFile = closeSearchAndOpen,
-                                    onToggleSelection = onToggleSelection,
-                                    onInfo = onInfo,
-                                    showThumbnails = showThumbnails,
-                                    thumbnailSource = viewModel::thumbnailSource,
-                                    onNeedThumbnail = viewModel::loadThumbnail,
-                                    thumbnailVersion = viewModel.thumbnailVersion,
-                                    highlighted = false,
-                                    onLongPress = { onToggleSelection(it) }
-                                )
-                            }
-                        }
                     }
-                }
-            )
+                )
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = if (compact) 4.dp else 10.dp, bottom = if (compact) 0.dp else 2.dp)
@@ -1608,6 +1678,7 @@ private fun BrowseScreen(
                             Text("${activeTask.entries.size} ${language.t("items")} · ${language.t("task_list")}: $taskCount", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                         }
                         FilledTonalButton(onClick = onPaste) { Text(if (activeTask.type == TaskType.COMPRESS) language.t("compress") else language.t("paste"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                        IconButton(onClick = onCancelTask) { Icon(Icons.Outlined.Close, language.t("cancel")) }
                     }
                 }
             }
@@ -2285,17 +2356,12 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
     var paneModeDialog by remember { mutableStateOf(false) }
     var defaultPageDialog by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
-    val showAppearance = true
-    val showAdvanced = true
-    val showBehavior = true
-    val showInstallation = true
-    val showAbout = true
 
     Box(modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item { Text(language.t("settings"), style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(bottom = 4.dp)) }
-            if (showAppearance) {
-                item { SettingsSection(language.t("appearance")) }
+
+            item { SettingsSection(language.t("appearance")) }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     SettingsActionCard(
@@ -2326,16 +2392,75 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
                     SettingSwitch(language.t("system_font"), settings.useSystemFont, 4, 5, icon = Icons.Outlined.Description, supportingText = language.t("system_font_summary")) { onSettingsChange(settings.copy(useSystemFont = it)) }
                 }
             }
+
+            item { SettingsSection(language.t("navigation")) }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SettingsActionCard(
+                        title = language.t("view"),
+                        summary = paneModeLabel(language, settings.paneMode),
+                        icon = Icons.AutoMirrored.Outlined.CompareArrows,
+                        index = 0,
+                        count = 5,
+                        onClick = { paneModeDialog = true }
+                    )
+                    SettingsActionCard(
+                        title = language.t("default_page"),
+                        summary = defaultDestinationLabel(language, settings.defaultDestination),
+                        icon = Icons.Outlined.Home,
+                        index = 1,
+                        count = 5,
+                        onClick = { defaultPageDialog = true }
+                    )
+                    SettingSwitch(language.t("show_recents"), settings.showRecents, 2, 5, icon = Icons.Outlined.FileOpen, supportingText = language.t("show_recents_summary")) { enabled ->
+                        onSettingsChange(
+                            settings.copy(
+                                showRecents = enabled,
+                                defaultDestination = if (!enabled && settings.defaultDestination == AppDestination.RECENTS) AppDestination.BROWSE else settings.defaultDestination
+                            )
+                        )
+                    }
+                    SettingSwitch(language.t("compact_search_button"), settings.compactSearchButton, 3, 5, icon = Icons.Outlined.Search, supportingText = language.t("compact_search_button_summary")) { onSettingsChange(settings.copy(compactSearchButton = it)) }
+                    SettingSwitch(language.t("keep_search_on_enter"), settings.keepSearchOnEnter, 4, 5, icon = Icons.Outlined.Search, supportingText = language.t("keep_search_on_enter_summary")) { onSettingsChange(settings.copy(keepSearchOnEnter = it)) }
+                }
             }
-            if (showAdvanced) {
-                item { SettingsSection(language.t("advanced")) }
+
+            item { SettingsSection(language.t("file_list")) }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SettingSwitch(language.t("compact"), settings.compactMode, 0, 5, icon = Icons.AutoMirrored.Outlined.List, supportingText = language.t("compact_summary")) { onSettingsChange(settings.copy(compactMode = it)) }
+                    SettingSwitch(language.t("thumbnails"), settings.showThumbnails, 1, 5, icon = Icons.Outlined.Image, supportingText = language.t("thumbnails_summary")) { onSettingsChange(settings.copy(showThumbnails = it)) }
+                    SettingSwitch(language.t("hidden"), settings.showHidden, 2, 5, icon = Icons.Outlined.Visibility, supportingText = language.t("hidden_summary")) { onSettingsChange(settings.copy(showHidden = it)) }
+                    SettingSwitch(language.t("show_parent_item"), settings.showParentItem, 3, 5, icon = Icons.Outlined.FolderOpen, supportingText = language.t("show_parent_item_summary")) { onSettingsChange(settings.copy(showParentItem = it)) }
+                    SettingSwitch(language.t("highlight_last_visited"), settings.highlightLastVisited, 4, 5, icon = Icons.Outlined.Visibility, supportingText = language.t("highlight_last_visited_summary")) { onSettingsChange(settings.copy(highlightLastVisited = it)) }
+                }
+            }
+
+            item { SettingsSection(language.t("controls")) }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SettingsActionCard(
+                        title = language.t("create_button_style"),
+                        summary = fabStyleLabel(language, settings.fabStyle),
+                        icon = Icons.Outlined.Add,
+                        index = 0,
+                        count = 4,
+                        onClick = { fabStyleDialog = true }
+                    )
+                    SettingSwitch(language.t("always_show_create_button"), settings.alwaysShowCreateButton, 1, 4, icon = Icons.Outlined.Add, supportingText = language.t("always_show_create_button_summary")) { onSettingsChange(settings.copy(alwaysShowCreateButton = it)) }
+                    SettingSwitch(language.t("haptics"), settings.hapticFeedback, 2, 4, icon = Icons.Outlined.Vibration, supportingText = language.t("haptics_summary")) { onSettingsChange(settings.copy(hapticFeedback = it)) }
+                    SettingSwitch(language.t("show_operation_messages"), settings.showOperationMessages, 3, 4, icon = Icons.Outlined.Info, supportingText = language.t("show_operation_messages_summary")) { onSettingsChange(settings.copy(showOperationMessages = it)) }
+                }
+            }
+
+            item { SettingsSection(language.t("advanced")) }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     SettingSwitch(
                         label = language.t("root_access"),
                         checked = settings.rootAccess && rootAvailable,
                         index = 0,
-                        count = 5,
+                        count = 4,
                         enabled = rootAvailable,
                         icon = Icons.Outlined.Security,
                         supportingText = if (rootAvailable) language.t("root_access_summary") else language.t("root_unavailable")
@@ -2344,7 +2469,7 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
                         label = language.t("shizuku_access"),
                         checked = settings.shizukuAccess && shizukuPermission,
                         index = 1,
-                        count = 5,
+                        count = 4,
                         enabled = shizukuAvailable,
                         icon = Icons.Outlined.Terminal,
                         supportingText = when {
@@ -2365,63 +2490,15 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
                         summary = language.t("root_command_summary"),
                         icon = Icons.Outlined.Code,
                         index = 2,
-                        count = 5,
+                        count = 4,
                         trailingText = settings.rootCommand,
                         onClick = { rootCommandDialog = true }
                     )
-                    SettingSwitch(language.t("hidden"), settings.showHidden, 3, 5, icon = Icons.Outlined.Visibility, supportingText = language.t("hidden_summary")) { onSettingsChange(settings.copy(showHidden = it)) }
-                    SettingSwitch(language.t("auto_remount"), settings.autoRemount, 4, 5, enabled = rootAvailable, icon = Icons.Outlined.Terminal, supportingText = language.t("auto_remount_summary")) { onSettingsChange(settings.copy(autoRemount = it)) }
+                    SettingSwitch(language.t("auto_remount"), settings.autoRemount, 3, 4, enabled = rootAvailable, icon = Icons.Outlined.Terminal, supportingText = language.t("auto_remount_summary")) { onSettingsChange(settings.copy(autoRemount = it)) }
                 }
             }
-            }
-            if (showBehavior) {
-                item { SettingsSection(language.t("behavior")) }
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    SettingSwitch(language.t("compact"), settings.compactMode, 0, 11, icon = Icons.AutoMirrored.Outlined.List, supportingText = language.t("compact_summary")) { onSettingsChange(settings.copy(compactMode = it)) }
-                    SettingSwitch(language.t("thumbnails"), settings.showThumbnails, 1, 11, icon = Icons.Outlined.Image, supportingText = language.t("thumbnails_summary")) { onSettingsChange(settings.copy(showThumbnails = it)) }
-                    SettingSwitch(language.t("haptics"), settings.hapticFeedback, 2, 11, icon = Icons.Outlined.Vibration, supportingText = language.t("haptics_summary")) { onSettingsChange(settings.copy(hapticFeedback = it)) }
-                    SettingSwitch(language.t("show_recents"), settings.showRecents, 3, 11, icon = Icons.Outlined.FileOpen, supportingText = language.t("show_recents_summary")) { enabled ->
-                        onSettingsChange(
-                            settings.copy(
-                                showRecents = enabled,
-                                defaultDestination = if (!enabled && settings.defaultDestination == AppDestination.RECENTS) AppDestination.BROWSE else settings.defaultDestination
-                            )
-                        )
-                    }
-                    SettingsActionCard(
-                        title = language.t("create_button_style"),
-                        summary = fabStyleLabel(language, settings.fabStyle),
-                        icon = Icons.Outlined.Add,
-                        index = 4,
-                        count = 11,
-                        onClick = { fabStyleDialog = true }
-                    )
-                    SettingSwitch(language.t("highlight_last_visited"), settings.highlightLastVisited, 5, 11, icon = Icons.Outlined.Visibility, supportingText = language.t("highlight_last_visited_summary")) { onSettingsChange(settings.copy(highlightLastVisited = it)) }
-                    SettingSwitch(language.t("keep_search_on_enter"), settings.keepSearchOnEnter, 6, 11, icon = Icons.Outlined.Search, supportingText = language.t("keep_search_on_enter_summary")) { onSettingsChange(settings.copy(keepSearchOnEnter = it)) }
-                    SettingsActionCard(
-                        title = language.t("view"),
-                        summary = paneModeLabel(language, settings.paneMode),
-                        icon = Icons.AutoMirrored.Outlined.CompareArrows,
-                        index = 7,
-                        count = 11,
-                        onClick = { paneModeDialog = true }
-                    )
-                    SettingSwitch(language.t("show_parent_item"), settings.showParentItem, 8, 11, icon = Icons.Outlined.FolderOpen, supportingText = language.t("show_parent_item_summary")) { onSettingsChange(settings.copy(showParentItem = it)) }
-                    SettingsActionCard(
-                        title = language.t("default_page"),
-                        summary = defaultDestinationLabel(language, settings.defaultDestination),
-                        icon = Icons.Outlined.Home,
-                        index = 9,
-                        count = 11,
-                        onClick = { defaultPageDialog = true }
-                    )
-                    SettingSwitch(language.t("always_show_create_button"), settings.alwaysShowCreateButton, 10, 11, icon = Icons.Outlined.Add, supportingText = language.t("always_show_create_button_summary")) { onSettingsChange(settings.copy(alwaysShowCreateButton = it)) }
-                }
-            }
-            }
-            if (showInstallation) {
-                item { SettingsSection(language.t("installation")) }
+
+            item { SettingsSection(language.t("installation")) }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     SettingSwitch(
@@ -2456,9 +2533,8 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
                     SettingSwitch(language.t("install_all_users"), settings.installAllUsers, 5, 6, icon = Icons.Outlined.People, supportingText = language.t("install_all_users_summary")) { onSettingsChange(settings.copy(installAllUsers = it)) }
                 }
             }
-            }
-            if (showAbout) {
-                item { SettingsSection(language.t("about")) }
+
+            item { SettingsSection(language.t("about")) }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     SettingsActionCard(
@@ -2482,9 +2558,7 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
                     }
                 }
             }
-            }
         }
-
 
         when (appearanceDialog) {
             AppearanceDialog.THEME -> ThemeSettingsDialog(
@@ -3312,9 +3386,10 @@ private fun FileDetailsSheet(file: FileEntry, language: AppLanguage, details: Fi
 }
 
 @Composable
-private fun ApkInspectorSheet(file: FileEntry, metadata: ApkMetadata?, loading: Boolean, installing: Boolean, installed: Boolean, language: AppLanguage, onInstall: () -> Unit, onOpen: () -> Unit, onDismiss: () -> Unit) {
+private fun ApkInspectorSheet(file: FileEntry, metadata: ApkMetadata?, loading: Boolean, installing: Boolean, installed: Boolean, language: AppLanguage, bundlePackages: List<String>, selectedPackages: Set<String>, onTogglePackage: (String) -> Unit, onInstall: () -> Unit, onOpen: () -> Unit, onDismiss: () -> Unit) {
     var showPermissions by remember { mutableStateOf(false) }
     var showSignature by remember { mutableStateOf(false) }
+    var showPackages by remember { mutableStateOf(false) }
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             shape = RoundedCornerShape(28.dp),
@@ -3395,15 +3470,59 @@ private fun ApkInspectorSheet(file: FileEntry, metadata: ApkMetadata?, loading: 
                             shape = groupItemShape(0, 2),
                             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                         ) { Text(if (installed) language.t("open") else language.t("install"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
-                        FilledTonalButton(
-                            onClick = onDismiss,
-                            shape = groupItemShape(1, 2),
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
-                        ) { Text(language.t("cancel"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                        if (file.extension != "apk") {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                FilledTonalButton(
+                                    onClick = { showPackages = true },
+                                    enabled = bundlePackages.isNotEmpty(),
+                                    shape = RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomEnd = 4.dp, bottomStart = 24.dp),
+                                    modifier = Modifier.weight(1f).heightIn(min = 52.dp)
+                                ) { Text("Select Packages", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                                FilledTonalButton(
+                                    onClick = onDismiss,
+                                    shape = RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomEnd = 24.dp, bottomStart = 4.dp),
+                                    modifier = Modifier.weight(1f).heightIn(min = 52.dp)
+                                ) { Text(language.t("cancel"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                            }
+                        } else {
+                            FilledTonalButton(
+                                onClick = onDismiss,
+                                shape = groupItemShape(1, 2),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                            ) { Text(language.t("cancel"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                        }
                     }
                 }
             }
         }
+    }
+    if (showPackages) {
+        val base = bundlePackages.firstOrNull { it.equals("base.apk", ignoreCase = true) }
+            ?: bundlePackages.firstOrNull { it.contains("base", ignoreCase = true) }
+            ?: bundlePackages.firstOrNull()
+        AlertDialog(
+            onDismissRequest = { showPackages = false },
+            title = { Text("Select Packages") },
+            text = {
+                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                    bundlePackages.forEach { name ->
+                        val isBase = name == base
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clickable(enabled = !isBase) { onTogglePackage(name) },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = name in selectedPackages,
+                                onCheckedChange = { if (!isBase) onTogglePackage(name) },
+                                enabled = !isBase
+                            )
+                            Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showPackages = false }) { Text(language.t("done")) } }
+        )
     }
     if (showPermissions) {
         PermissionListDialog(title = language.t("requested_permissions"), permissions = metadata?.requestedPermissions.orEmpty(), language = language, onDismiss = { showPermissions = false })
@@ -3465,7 +3584,7 @@ private fun SignatureDialog(title: String, signatures: List<String>, language: A
 }
 
 @Composable
-private fun CodeEditorScreen(file: FileEntry, content: String, loading: Boolean, language: AppLanguage, onContentChange: (String) -> Unit, onSave: () -> Unit, onSaveAs: (String) -> Unit, onDismiss: () -> Unit) {
+private fun CodeEditorScreen(file: FileEntry, content: String, format: String, loading: Boolean, language: AppLanguage, onContentChange: (String) -> Unit, onFormatChange: (String) -> Unit, onSave: () -> Unit, onSaveAs: (String) -> Unit, onDismiss: () -> Unit) {
     var undoStack by remember(file.uri) { mutableStateOf<List<String>>(emptyList()) }
     var redoStack by remember(file.uri) { mutableStateOf<List<String>>(emptyList()) }
     var showSearch by remember(file.uri) { mutableStateOf(false) }
@@ -3473,7 +3592,6 @@ private fun CodeEditorScreen(file: FileEntry, content: String, loading: Boolean,
     var showMore by remember { mutableStateOf(false) }
     var showSaveAs by remember { mutableStateOf(false) }
     var showFormatDialog by remember { mutableStateOf(false) }
-    var selectedFormat by remember(file.uri) { mutableStateOf(detectEditorFormat(file)) }
     var fontScale by remember(file.uri) { mutableStateOf(1f) }
     fun applyEdit(value: String) {
         if (value == content) return
@@ -3503,7 +3621,7 @@ private fun CodeEditorScreen(file: FileEntry, content: String, loading: Boolean,
                     IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, language.t("close")) }
                     Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
                         Text(file.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("$selectedFormat · ${content.count { it == '\n' } + 1} ${language.t("lines")}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("$format · ${content.count { it == '\n' } + 1} ${language.t("lines")}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     IconButton(onClick = ::undo, enabled = undoStack.isNotEmpty()) { Icon(Icons.Outlined.Undo, "Undo") }
                     IconButton(onClick = ::redo, enabled = redoStack.isNotEmpty()) { Icon(Icons.Outlined.Redo, "Redo") }
@@ -3526,7 +3644,7 @@ private fun CodeEditorScreen(file: FileEntry, content: String, loading: Boolean,
                             DropdownMenuItem(
                                 text = { Text("Format") },
                                 leadingIcon = { Icon(Icons.Outlined.Code, null) },
-                                trailingIcon = { Text(selectedFormat, style = MaterialTheme.typography.labelMedium) },
+                                trailingIcon = { Text(format, style = MaterialTheme.typography.labelMedium) },
                                 onClick = { showMore = false; showFormatDialog = true }
                             )
                         }
@@ -3564,11 +3682,11 @@ private fun CodeEditorScreen(file: FileEntry, content: String, loading: Boolean,
                     val commentColor = MaterialTheme.colorScheme.onSurfaceVariant
                     val tagColor = MaterialTheme.colorScheme.primary
                     val syntaxColors = EditorSyntaxColors(keywordColor, stringColor, numberColor, commentColor, tagColor)
-                    val visualTransformation = remember(selectedFormat, keywordColor, stringColor, numberColor, commentColor, tagColor) {
+                    val visualTransformation = remember(format, keywordColor, stringColor, numberColor, commentColor, tagColor) {
                         object : VisualTransformation {
                             override fun filter(text: AnnotatedString): TransformedText {
                                 return TransformedText(
-                                    highlightEditorText(text.text, selectedFormat, syntaxColors),
+                                    highlightEditorText(text.text, format, syntaxColors),
                                     OffsetMapping.Identity
                                 )
                             }
@@ -3645,12 +3763,12 @@ private fun CodeEditorScreen(file: FileEntry, content: String, loading: Boolean,
             onDismissRequest = { showFormatDialog = false },
             title = { Text("Format") },
             text = {
-                Column {
-                    editorFormats.forEach { format ->
+                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                    editorFormats.forEach { option ->
                         AppearanceOptionRow(
-                            label = format,
-                            selected = selectedFormat == format,
-                            onSelect = { selectedFormat = format }
+                            label = option,
+                            selected = format == option,
+                            onSelect = { onFormatChange(option) }
                         )
                     }
                 }
