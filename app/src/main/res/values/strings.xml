@@ -93,6 +93,9 @@
     <string name="root_unavailable">Root access is not available on this device</string>
     <string name="root_directory">Root directory</string>
     <string name="behavior">Behavior</string>
+    <string name="navigation">Navigation</string>
+    <string name="file_list">File list</string>
+    <string name="controls">Controls</string>
     <string name="compact">Compact lists</string>
     <string name="haptics">Haptic feedback</string>
     <string name="about">About</string>
