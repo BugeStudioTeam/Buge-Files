@@ -120,6 +120,26 @@ class ApkRepository(private val context: Context) {
         }
     }
 
+    suspend fun listBundleApks(entry: FileEntry): List<String> = withContext(Dispatchers.IO) {
+        if (entry.extension == "apk") return@withContext emptyList()
+        runCatching {
+            val names = mutableSetOf<String>()
+            openEntryStream(entry)?.use { input ->
+                ZipInputStream(input).use { zip ->
+                    while (true) {
+                        val item = zip.nextEntry ?: break
+                        if (!item.isDirectory) {
+                            val name = item.name.substringAfterLast('/')
+                            if (name.lowercase().endsWith(".apk") && name.isNotBlank()) names += name
+                        }
+                        zip.closeEntry()
+                    }
+                }
+            }
+            names.toList()
+        }.getOrDefault(emptyList())
+    }
+
     private fun openEntryStream(entry: FileEntry) = if (entry.uri.scheme == ContentResolver.SCHEME_FILE) {
         entry.uri.path?.let(::File)?.takeIf { it.exists() && it.isFile }?.inputStream()
     } else {
