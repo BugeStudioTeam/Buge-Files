@@ -24,17 +24,26 @@ class AppInstaller(private val context: Context) {
 
     suspend fun install(file: FileEntry, settings: AppSettings, selectedPackages: Set<String>? = null, userIds: Set<Int>? = null): OperationResult = withContext(Dispatchers.IO) {
         val apks = prepareApks(file, selectedPackages) ?: return@withContext failure("APK is not available")
+        installPrepared(apks, settings, userIds)
+    }
+
+    suspend fun installApks(files: List<FileEntry>, settings: AppSettings, userIds: Set<Int>? = null): OperationResult = withContext(Dispatchers.IO) {
+        val apks = prepareApkFiles(files) ?: return@withContext failure("APK files are not available")
+        installPrepared(apks, settings, userIds)
+    }
+
+    private fun installPrepared(apks: List<File>, settings: AppSettings, userIds: Set<Int>?): OperationResult {
         val stagingDir = "/data/local/tmp/buge_install_${System.currentTimeMillis()}"
-        try {
+        return try {
             val staged = stageAll(settings, apks, stagingDir)
-            if (!staged) return@withContext failure("Could not stage APK files")
+            if (!staged) return failure("Could not stage APK files")
             val modules = userIds?.filter { it >= 0 }?.takeIf { it.isNotEmpty() }
             val commands = if (modules != null) {
                 modules.map { userId -> installCommand(settings, userId, apks, stagingDir) }
             } else {
                 listOf(installCommand(settings, null, apks, stagingDir))
             }
-            val result = run(settings, commands.joinToString("\n")) ?: return@withContext failure("Installation is unavailable")
+            val result = run(settings, commands.joinToString("\n")) ?: return failure("Installation is unavailable")
             val output = result.output.trim()
             val lowered = output.lowercase()
             val success = result.exitCode == 0 && !lowered.contains("failure") && !lowered.contains("error") && !lowered.contains("exception")
@@ -49,6 +58,34 @@ class AppInstaller(private val context: Context) {
             apks.forEach { apk -> apk.parentFile?.takeIf { it.name.startsWith("install_") }?.deleteRecursively() ?: apk.delete() }
         }
     }
+
+    private fun prepareApkFiles(files: List<FileEntry>): List<File>? = runCatching {
+        val baseDir = context.externalCacheDir ?: context.cacheDir
+        val directory = File(baseDir, "install_${System.currentTimeMillis()}")
+        directory.mkdirs()
+        val ordered = files.filter { !it.isDirectory && it.extension == "apk" }
+            .sortedBy { if (it.name.contains("base", ignoreCase = true)) 0 else 1 }
+        val outputFiles = mutableListOf<File>()
+        ordered.forEach { file ->
+            val input = openStream(file) ?: return null
+            var name = file.name.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "split.apk" }
+            var target = File(directory, name)
+            var index = 1
+            while (target.exists()) {
+                name = "${file.name.substringBeforeLast('.', "split").replace(Regex("[^A-Za-z0-9._-]"), "_")}_$index.apk"
+                target = File(directory, name)
+                index++
+            }
+            input.use { source -> target.outputStream().use { output -> source.copyTo(output) } }
+            if (target.length() > 0L) outputFiles += target
+        }
+        if (outputFiles.isEmpty()) {
+            directory.deleteRecursively()
+            null
+        } else {
+            outputFiles
+        }
+    }.getOrNull()
 
     private fun installFlags(settings: AppSettings, userId: Int?): List<String> = buildList {
         add("-r")
