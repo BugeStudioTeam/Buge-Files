@@ -319,6 +319,10 @@ class MainActivity : ComponentActivity() {
             }
             return
         }
+        if (file.extension != "apk") {
+            Toast.makeText(this, "Enable app installer to install ${file.extension.uppercase()} bundles", Toast.LENGTH_LONG).show()
+            return
+        }
         val uri = safeUri(file) ?: run {
             Toast.makeText(this, "The APK is no longer available", Toast.LENGTH_SHORT).show()
             return
