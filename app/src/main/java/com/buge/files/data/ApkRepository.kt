@@ -16,6 +16,8 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
 import java.security.MessageDigest
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
 
 data class ApkMetadata(
     val displayName: String,
@@ -41,8 +43,12 @@ class ApkRepository(private val context: Context) {
 
     suspend fun loadIcon(entry: FileEntry): Bitmap? = withContext(Dispatchers.IO) {
         var temporary: File? = null
+        var bundleBase: File? = null
         try {
-            val archive = if (entry.uri.scheme == ContentResolver.SCHEME_FILE) {
+            val archive = if (entry.extension != "apk") {
+                bundleBase = extractBaseApk(entry) ?: return@withContext null
+                bundleBase
+            } else if (entry.uri.scheme == ContentResolver.SCHEME_FILE) {
                 entry.uri.path?.let(::File)?.takeIf { it.exists() && it.isFile } ?: return@withContext null
             } else {
                 temporary = File.createTempFile("buge-apk-icon-", ".apk", context.cacheDir)
@@ -61,12 +67,20 @@ class ApkRepository(private val context: Context) {
                 drawable.setBounds(0, 0, canvas.width, canvas.height)
                 drawable.draw(canvas)
             }
-        } catch (_: Exception) { null } finally { temporary?.delete() }
+        } catch (_: Exception) { null } finally {
+            temporary?.delete()
+            bundleBase?.delete()
+        }
     }
     suspend fun inspect(entry: FileEntry): ApkReadResult = withContext(Dispatchers.IO) {
         var temporary: File? = null
+        var bundleBase: File? = null
         try {
-            val archive = if (entry.uri.scheme == ContentResolver.SCHEME_FILE) {
+            val archive = if (entry.extension != "apk") {
+                bundleBase = extractBaseApk(entry)
+                    ?: return@withContext ApkReadResult(message = "Bundle has no base APK")
+                bundleBase
+            } else if (entry.uri.scheme == ContentResolver.SCHEME_FILE) {
                 entry.uri.path?.let(::File)?.takeIf { it.exists() && it.isFile }
                     ?: return@withContext ApkReadResult(message = "APK is no longer available")
             } else {
@@ -102,7 +116,51 @@ class ApkRepository(private val context: Context) {
             ApkReadResult(message = "Could not inspect APK: ${error.message.orEmpty().take(100)}")
         } finally {
             temporary?.delete()
+            bundleBase?.delete()
         }
+    }
+
+    private fun openEntryStream(entry: FileEntry) = if (entry.uri.scheme == ContentResolver.SCHEME_FILE) {
+        entry.uri.path?.let(::File)?.takeIf { it.exists() && it.isFile }?.inputStream()
+    } else {
+        context.contentResolver.openInputStream(entry.uri)
+    }
+
+    private fun extractBaseApk(entry: FileEntry): File? {
+        val names = mutableListOf<Pair<String, Long>>()
+        openEntryStream(entry)?.use { input ->
+            ZipInputStream(input).use { zip ->
+                while (true) {
+                    val item = zip.nextEntry ?: break
+                    if (!item.isDirectory && item.name.lowercase().endsWith(".apk")) {
+                        names += item.name to item.size
+                    }
+                    zip.closeEntry()
+                }
+            }
+        } ?: return null
+        if (names.isEmpty()) return null
+        val chosen = names.firstOrNull { it.first.substringAfterLast('/').equals("base.apk", ignoreCase = true) }?.first
+            ?: names.firstOrNull { it.first.substringAfterLast('/').contains("base", ignoreCase = true) }?.first
+            ?: names.maxByOrNull { it.second }?.first
+            ?: return null
+        val target = File.createTempFile("buge-bundle-base-", ".apk", context.cacheDir)
+        val copied = openEntryStream(entry)?.use { input ->
+            ZipInputStream(input).use { zip ->
+                while (true) {
+                    val item = zip.nextEntry ?: break
+                    if (item.name == chosen) {
+                        target.outputStream().use { output -> zip.copyTo(output) }
+                        zip.closeEntry()
+                        return@use target.exists() && target.length() > 0L
+                    }
+                    zip.closeEntry()
+                }
+                false
+            }
+        } ?: false
+        if (!copied) target.delete()
+        return target.takeIf { copied }
     }
 
     private fun archivePackageInfo(path: String): PackageInfo? {
@@ -138,4 +196,4 @@ class ApkRepository(private val context: Context) {
     }
 }
 
-fun FileEntry.isApkPackage(): Boolean = !isDirectory && extension == "apk"
+fun FileEntry.isApkPackage(): Boolean = !isDirectory && extension in setOf("apk", "apks", "apkm", "xapk")
