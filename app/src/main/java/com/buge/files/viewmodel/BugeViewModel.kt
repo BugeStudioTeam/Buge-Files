@@ -223,6 +223,10 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         private set
     var apkLoading by mutableStateOf(false)
         private set
+    var apkBundlePackages by mutableStateOf<List<String>>(emptyList())
+        private set
+    var apkSelectedPackages by mutableStateOf<Set<String>>(emptySet())
+        private set
     var smbDialogVisible by mutableStateOf(false)
         private set
     var testingSmb by mutableStateOf(false)
@@ -1531,6 +1535,8 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
     fun inspectApk(entry: FileEntry) {
         apkTarget = entry
         apkMetadata = null
+        apkBundlePackages = emptyList()
+        apkSelectedPackages = emptySet()
         apkLoading = true
         installCompleted = false
         viewModelScope.launch {
@@ -1542,6 +1548,12 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
             }
             apkTarget = local
             val result = apkRepository.inspect(local)
+            val packages = if (local.extension != "apk") apkRepository.listBundleApks(local) else emptyList()
+            val base = packages.firstOrNull { it.equals("base.apk", ignoreCase = true) }
+                ?: packages.firstOrNull { it.contains("base", ignoreCase = true) }
+                ?: packages.firstOrNull()
+            apkBundlePackages = packages.sortedWith(compareBy<String>({ if (it == base) 0 else 1 }, { it.lowercase() }))
+            apkSelectedPackages = packages.toSet()
             apkLoading = false
             apkMetadata = result.metadata
             result.message?.let(::showMessage)
@@ -1549,7 +1561,22 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun dismissApk() { apkTarget = null; apkMetadata = null; apkLoading = false; installCompleted = false }
+    fun toggleApkPackage(name: String) {
+        val base = apkBundlePackages.firstOrNull { it.equals("base.apk", ignoreCase = true) }
+            ?: apkBundlePackages.firstOrNull { it.contains("base", ignoreCase = true) }
+            ?: apkBundlePackages.firstOrNull()
+        if (name == base) return
+        apkSelectedPackages = if (name in apkSelectedPackages) apkSelectedPackages - name else apkSelectedPackages + name
+    }
+
+    fun dismissApk() {
+        apkTarget = null
+        apkMetadata = null
+        apkBundlePackages = emptyList()
+        apkSelectedPackages = emptySet()
+        apkLoading = false
+        installCompleted = false
+    }
 
     fun openTextEditor(entry: FileEntry) {
         editorTarget = entry
