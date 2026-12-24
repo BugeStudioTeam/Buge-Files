@@ -13,29 +13,28 @@ import java.util.zip.ZipInputStream
 class AppInstaller(private val context: Context) {
     private val resolver: ContentResolver = context.contentResolver
 
-    suspend fun install(file: FileEntry, settings: AppSettings, selectedPackages: Set<String>? = null): OperationResult = withContext(Dispatchers.IO) {
+    suspend fun listProfiles(settings: AppSettings): List<AndroidUserProfile> = withContext(Dispatchers.IO) {
+        val output = run(settings, "pm list users")?.output.orEmpty()
+        Regex("UserInfo\\{(\\d+):([^:]*):[^}]*\\}").findAll(output).map { match ->
+            AndroidUserProfile(match.groupValues[1].toIntOrNull() ?: 0, match.groupValues[2].ifBlank { "User" })
+        }.distinctBy { it.id }.toList().ifEmpty {
+            listOf(AndroidUserProfile(android.os.Process.myUid() / 100000, "Current user"))
+        }
+    }
+
+    suspend fun install(file: FileEntry, settings: AppSettings, selectedPackages: Set<String>? = null, userIds: Set<Int>? = null): OperationResult = withContext(Dispatchers.IO) {
         val apks = prepareApks(file, selectedPackages) ?: return@withContext failure("APK is not available")
         val stagingDir = "/data/local/tmp/buge_install_${System.currentTimeMillis()}"
         try {
             val staged = stageAll(settings, apks, stagingDir)
             if (!staged) return@withContext failure("Could not stage APK files")
-            val result = if (apks.size == 1) {
-                val installPath = "$stagingDir/${apks[0].name}"
-                val command = "pm install ${installFlags(settings).joinToString(" ")} ${shellQuote(installPath)}"
-                run(settings, command)
+            val modules = userIds?.filter { it >= 0 }?.takeIf { it.isNotEmpty() }
+            val commands = if (modules != null) {
+                modules.map { userId -> installCommand(settings, userId, apks, stagingDir) }
             } else {
-                val flags = installFlags(settings).joinToString(" ")
-                val writes = apks.joinToString("\n") { apk ->
-                    "pm install-write \"\$SESSION\" ${shellQuote(apk.name)} ${shellQuote("$stagingDir/${apk.name}")} || exit 1"
-                }
-                val command = """
-                    SESSION=${'$'}(pm install-create $flags | sed -n 's/.*\[\([0-9][0-9]*\)\].*/\1/p')
-                    [ -n "${'$'}SESSION" ] || { echo "install-create failed"; exit 1; }
-                    $writes
-                    pm install-commit "${'$'}SESSION"
-                """.trimIndent()
-                run(settings, command)
-            } ?: return@withContext failure("Installation is unavailable")
+                listOf(installCommand(settings, null, apks, stagingDir))
+            }
+            val result = run(settings, commands.joinToString("\n")) ?: return@withContext failure("Installation is unavailable")
             val output = result.output.trim()
             val lowered = output.lowercase()
             val success = result.exitCode == 0 && !lowered.contains("failure") && !lowered.contains("error") && !lowered.contains("exception")
@@ -51,14 +50,37 @@ class AppInstaller(private val context: Context) {
         }
     }
 
-    private fun installFlags(settings: AppSettings): List<String> = buildList {
+    private fun installFlags(settings: AppSettings, userId: Int?): List<String> = buildList {
         add("-r")
         if (settings.allowDowngrade) add("-d")
         if (settings.allowTestPackages) add("-t")
-        if (settings.installAllUsers) { add("--user"); add("all") }
+        if (userId != null) {
+            add("--user")
+            add(userId.toString())
+        } else if (settings.installAllUsers) {
+            add("--user")
+            add("all")
+        }
         if (settings.installerPackage.isNotBlank()) {
             add("-i")
             add(settings.installerPackage.trim())
+        }
+    }
+
+    private fun installCommand(settings: AppSettings, userId: Int?, apks: List<File>, stagingDir: String): String {
+        val flags = installFlags(settings, userId).joinToString(" ")
+        return if (apks.size == 1) {
+            "pm install $flags ${shellQuote("$stagingDir/${apks[0].name}")} || exit 1"
+        } else {
+            val writes = apks.joinToString("\n") { apk ->
+                "pm install-write \"\$SESSION\" ${shellQuote(apk.name)} ${shellQuote("$stagingDir/${apk.name}")} || exit 1"
+            }
+            """
+                SESSION=${'$'}(pm install-create $flags | sed -n 's/.*\[\([0-9][0-9]*\)\].*/\1/p')
+                [ -n "${'$'}SESSION" ] || { echo "install-create failed"; exit 1; }
+                $writes
+                pm install-commit "${'$'}SESSION" || exit 1
+            """.trimIndent()
         }
     }
 
