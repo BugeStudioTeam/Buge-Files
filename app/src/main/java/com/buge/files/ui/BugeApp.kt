@@ -330,6 +330,8 @@ fun BugeApp(
     var showTasks by remember { mutableStateOf(false) }
     var fabMenuExpanded by remember { mutableStateOf(false) }
     var createFabVisible by remember { mutableStateOf(true) }
+    var compactSearchExpanded by remember { mutableStateOf(!settings.compactSearchButton) }
+    LaunchedEffect(settings.compactSearchButton) { compactSearchExpanded = !settings.compactSearchButton }
     LaunchedEffect(settings.alwaysShowCreateButton) {
         if (settings.alwaysShowCreateButton) createFabVisible = true
     }
@@ -445,6 +447,8 @@ fun BugeApp(
                                 }
                             },
                             onChangeView = { viewModel.setViewMode(if (settings.viewMode == ViewMode.LIST) ViewMode.GRID else ViewMode.LIST) },
+                            showSearchButton = settings.compactSearchButton && !compactSearchExpanded,
+                            onSearch = { compactSearchExpanded = true },
                             onClearSelection = { if (activeSecondary) viewModel.clearSecondarySelection() else viewModel.clearSelection() },
                             onSelectAll = { if (activeSecondary) viewModel.selectAllSecondary() else viewModel.selectAll() },
                             onCopy = {
@@ -554,6 +558,8 @@ fun BugeApp(
                                         showThumbnails = settings.showThumbnails,
                                         showParentItem = settings.showParentItem,
                                         compactSearch = settings.compactSearchButton,
+                                        compactSearchExpanded = compactSearchExpanded,
+                                        onCompactSearchExpandedChange = { compactSearchExpanded = it },
                                         activeTask = activeTask,
                                         taskCount = tasks.size,
                                         selection = viewModel.selection,
@@ -600,6 +606,8 @@ fun BugeApp(
                                         showThumbnails = settings.showThumbnails,
                                         showParentItem = settings.showParentItem,
                                         compactSearch = settings.compactSearchButton,
+                                        compactSearchExpanded = compactSearchExpanded,
+                                        onCompactSearchExpandedChange = { compactSearchExpanded = it },
                                         activeTask = activeTask,
                                         taskCount = tasks.size,
                                         selection = viewModel.secondarySelection,
@@ -1017,7 +1025,7 @@ private fun BugeTopBar(
     canExtract: Boolean, onExtract: () -> Unit,
     canOpenWith: Boolean, onOpenWith: () -> Unit, onOpenAs: () -> Unit,
     rootMenuExpanded: Boolean, onAddLocation: () -> Unit, onAddSmb: () -> Unit, onRemoveRoot: (RootLocation) -> Unit,
-    onSetDefaultPage: () -> Unit
+    onSetDefaultPage: () -> Unit, showSearchButton: Boolean = false, onSearch: () -> Unit = {}
 ) {
     val title = when { selectionCount > 0 -> "$selectionCount ${language.t("items")}"; else -> titleText }
     var selectionMenu by remember { mutableStateOf(false) }
@@ -1070,6 +1078,7 @@ private fun BugeTopBar(
                     }
                 }
                 else -> {
+                    if (showSearchButton) IconButton(onClick = onSearch) { Icon(Icons.Outlined.Search, language.t("search")) }
                     IconButton(onClick = onChangeView) { Icon(if (viewMode == ViewMode.LIST) Icons.Outlined.GridView else Icons.AutoMirrored.Outlined.List, language.t("view")) }
                     Box {
                         IconButton(onClick = { overflowMenu = true }) { Icon(Icons.Outlined.MoreVert, language.t("more")) }
@@ -1241,7 +1250,7 @@ private suspend fun AwaitPointerEventScope.awaitLongPressIgnoringConsumption(poi
 @Composable
 private fun BrowseScreen(
     viewModel: BugeViewModel, modifier: Modifier, language: AppLanguage, root: RootLocation?, directStorageAvailable: Boolean, path: List<RootLocation>, entries: List<FileEntry>,
-    searchActive: Boolean, searchPath: String?, isLoading: Boolean, viewMode: ViewMode, compact: Boolean, showThumbnails: Boolean, showParentItem: Boolean, compactSearch: Boolean, activeTask: FileTask?, taskCount: Int, isBookmarked: Boolean, collapseOnSearch: Boolean,
+    searchActive: Boolean, searchPath: String?, isLoading: Boolean, viewMode: ViewMode, compact: Boolean, showThumbnails: Boolean, showParentItem: Boolean, compactSearch: Boolean, compactSearchExpanded: Boolean, onCompactSearchExpandedChange: (Boolean) -> Unit, activeTask: FileTask?, taskCount: Int, isBookmarked: Boolean, collapseOnSearch: Boolean,
     selection: Set<Uri>, onSelectionChange: (Set<Uri>) -> Unit,
     onRequestFolder: () -> Unit, onRequestDirectStorage: () -> Unit, selectionActive: Boolean, onOpenDirectory: (FileEntry) -> Unit, onOpenFile: (FileEntry) -> Unit,
     onToggleSelection: (FileEntry) -> Unit, isSelected: (FileEntry) -> Boolean, onInfo: (FileEntry) -> Unit,
@@ -1268,8 +1277,6 @@ private fun BrowseScreen(
     }
     val browseSearchText = rememberTextFieldState()
     val browseSearchState = rememberContainedSearchBarState()
-    var searchExpanded by remember { mutableStateOf(!compactSearch) }
-    LaunchedEffect(compactSearch) { searchExpanded = !compactSearch }
     LaunchedEffect(viewModel.searchQuery) {
         if (viewModel.searchQuery != browseSearchText.text.toString()) browseSearchText.setTextAndPlaceCursorAtEnd(viewModel.searchQuery)
     }
@@ -1475,14 +1482,14 @@ private fun BrowseScreen(
         onOpenDirectory(entry)
     }
     val scope = rememberCoroutineScope()
-    if (compactSearch && searchExpanded) {
+    if (!secondary && compactSearch && compactSearchExpanded) {
         BackHandler {
             if (selectionActive) {
                 onSelectionChange(emptySet())
             } else {
                 browseSearchText.setTextAndPlaceCursorAtEnd("")
                 viewModel.setSearchActive(false)
-                searchExpanded = false
+                onCompactSearchExpandedChange(false)
                 scope.launch { browseSearchState.animateToCollapsed() }
             }
         }
@@ -1540,16 +1547,7 @@ private fun BrowseScreen(
         if (secondary && path.isEmpty()) {
             SecondaryPanePlaceholder(language, onPick = onPaneActivate)
         } else {
-            if (compactSearch && !searchExpanded) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (compact) 2.dp else 6.dp),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    FilledIconButton(onClick = { searchExpanded = true }) {
-                        Icon(Icons.Outlined.Search, language.t("search"))
-                    }
-                }
-            } else {
+            if (!compactSearch || compactSearchExpanded) {
                 BugeSearchBar(
                     textFieldState = browseSearchText,
                     searchBarState = browseSearchState,
@@ -1562,7 +1560,7 @@ private fun BrowseScreen(
                         } else {
                             if (text != viewModel.searchQuery) viewModel.updateSearch(text)
                             viewModel.setSearchActive(text.isNotBlank())
-                            if (text.isBlank() && compactSearch) searchExpanded = false
+                            if (text.isBlank() && compactSearch) onCompactSearchExpandedChange(false)
                         }
                     },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (compact) 2.dp else 6.dp),
