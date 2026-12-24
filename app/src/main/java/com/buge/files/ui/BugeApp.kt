@@ -1545,7 +1545,7 @@ private fun BrowseScreen(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (compact) 2.dp else 6.dp),
                     horizontalArrangement = Arrangement.End
                 ) {
-                    FilledTonalIconButton(onClick = { searchExpanded = true }) {
+                    FilledIconButton(onClick = { searchExpanded = true }) {
                         Icon(Icons.Outlined.Search, language.t("search"))
                     }
                 }
