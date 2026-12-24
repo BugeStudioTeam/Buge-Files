@@ -187,6 +187,8 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         private set
     var editorLoading by mutableStateOf(false)
         private set
+    var editorFormat by mutableStateOf("Text")
+        private set
     var archiveTarget by mutableStateOf<FileEntry?>(null)
         private set
     var archiveItems by mutableStateOf<List<ArchiveItem>>(emptyList())
@@ -991,7 +993,12 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             fileRepository.rename(entry, name)
         }
-        showMessage(result.message)
+        if (result.success && name.startsWith(".") && !_settings.value.showHidden) {
+            settingsRepository.update(_settings.value.copy(showHidden = true))
+            showMessage("Renamed; hidden files are now shown")
+        } else {
+            showMessage(result.message)
+        }
         if (result.success) { clearSelection(); refresh() }
     }
 
@@ -1547,6 +1554,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
     fun openTextEditor(entry: FileEntry) {
         editorTarget = entry
         editorText = ""
+        editorFormat = entry.detectedEditorFormat()
         editorLoading = true
         viewModelScope.launch {
             val local = if (needsMaterialize(entry)) materialize(entry) else entry
@@ -1565,7 +1573,13 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateEditorText(value: String) { editorText = value }
-    fun dismissEditor() { editorTarget = null; editorText = ""; editorLoading = false }
+    fun updateEditorFormat(value: String) { editorFormat = value }
+    fun dismissEditor() {
+        editorTarget = null
+        editorText = ""
+        editorFormat = "Text"
+        editorLoading = false
+    }
 
     fun saveEditorAs(name: String) {
         val target = editorTarget ?: return
