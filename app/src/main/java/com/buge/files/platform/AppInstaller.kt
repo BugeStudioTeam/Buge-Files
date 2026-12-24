@@ -13,8 +13,8 @@ import java.util.zip.ZipInputStream
 class AppInstaller(private val context: Context) {
     private val resolver: ContentResolver = context.contentResolver
 
-    suspend fun install(file: FileEntry, settings: AppSettings): OperationResult = withContext(Dispatchers.IO) {
-        val apks = prepareApks(file) ?: return@withContext failure("APK is not available")
+    suspend fun install(file: FileEntry, settings: AppSettings, selectedPackages: Set<String>? = null): OperationResult = withContext(Dispatchers.IO) {
+        val apks = prepareApks(file, selectedPackages) ?: return@withContext failure("APK is not available")
         val stagingDir = "/data/local/tmp/buge_install_${System.currentTimeMillis()}"
         try {
             val staged = stageAll(settings, apks, stagingDir)
@@ -75,7 +75,7 @@ class AppInstaller(private val context: Context) {
         return result.exitCode == 0
     }
 
-    private fun prepareApks(file: FileEntry): List<File>? = runCatching {
+    private fun prepareApks(file: FileEntry, selectedPackages: Set<String>?): List<File>? = runCatching {
         val baseDir = context.externalCacheDir ?: context.cacheDir
         if (file.extension == "apk") {
             val target = File(baseDir, "install_${System.currentTimeMillis()}.apk")
@@ -92,7 +92,7 @@ class AppInstaller(private val context: Context) {
                     while (true) {
                         val entry = zip.nextEntry ?: break
                         val baseName = entry.name.substringAfterLast('/')
-                        if (!entry.isDirectory && baseName.lowercase().endsWith(".apk") && baseName.isNotBlank()) {
+                        if (!entry.isDirectory && baseName.lowercase().endsWith(".apk") && baseName.isNotBlank() && (selectedPackages == null || baseName in selectedPackages)) {
                             var name = baseName.replace(Regex("[^A-Za-z0-9._-]"), "_")
                             var target = File(directory, name)
                             var index = 1
