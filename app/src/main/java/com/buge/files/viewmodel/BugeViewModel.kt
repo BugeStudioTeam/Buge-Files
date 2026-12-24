@@ -72,6 +72,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
     private val updateRepository = UpdateRepository()
     private val settingsRepository = SettingsRepository(application)
     private var loadingJob: Job? = null
+    private var taskJob: Job? = null
     @Volatile private var searchGeneration = 0
     private var startupApplied = false
     private var startupRootUri: Uri? = null
@@ -949,7 +950,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 fileRepository.createFolder(location.uri, name)
             }
-            showMessage(result.message)
+            if (result.success) showOperationMessage(result.message) else showMessage(result.message)
             if (result.success) refreshActivePane()
         }
     }
@@ -962,7 +963,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 fileRepository.createFile(location.uri, name)
             }
-            showMessage(result.message)
+            if (result.success) showOperationMessage(result.message) else showMessage(result.message)
             if (result.success) refreshActivePane()
         }
     }
@@ -986,7 +987,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
             throw error
         }
         copyProgressNotifier.finish(result.success, language.t(if (result.success) "transfer_complete" else "transfer_failed"), result.message)
-        showMessage(result.message)
+        if (result.success) showOperationMessage(result.message) else showMessage(result.message)
         if (result.success) refresh()
         return result
     }
@@ -999,9 +1000,9 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (result.success && name.startsWith(".") && !_settings.value.showHidden) {
             settingsRepository.update(_settings.value.copy(showHidden = true))
-            showMessage("Renamed; hidden files are now shown")
+            showOperationMessage("Renamed; hidden files are now shown")
         } else {
-            showMessage(result.message)
+            if (result.success) showOperationMessage(result.message) else showMessage(result.message)
         }
         if (result.success) { clearSelection(); refresh() }
     }
@@ -1040,7 +1041,8 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 if (!done) failed++
             }
-            showMessage(if (failed == 0) "Renamed $renamed item(s)" else "Renamed $renamed item(s); $failed failed")
+            val message = if (failed == 0) "Renamed $renamed item(s)" else "Renamed $renamed item(s); $failed failed"
+            if (failed == 0) showOperationMessage(message) else showMessage(message)
             clearSelection()
             refresh()
         }
@@ -1105,7 +1107,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         _tasks.value = _tasks.value + task
         activeTaskId = task.id
         clearSelection()
-        showMessage(_settings.value.language.resolved().t("tasks_added"))
+        showOperationMessage(_settings.value.language.resolved().t("tasks_added"))
     }
 
     fun updateSelection(uris: Set<Uri>) { selection = uris }
@@ -1115,6 +1117,17 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
     fun removeTask(id: Long) {
         _tasks.value = _tasks.value.filterNot { it.id == id }
         if (activeTaskId == id) activeTaskId = _tasks.value.lastOrNull()?.id
+    }
+
+    fun cancelTask(id: Long) {
+        if (taskRunning && activeTaskId == id) {
+            taskJob?.cancel()
+            taskJob = null
+            taskRunning = false
+            isLoading = false
+            showMessage("Task cancelled")
+        }
+        removeTask(id)
     }
 
     fun clearTasks() {
@@ -1218,7 +1231,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         if (smbEntries.isNotEmpty()) results += smbRepository.delete(smbEntries)
         if (localEntries.isNotEmpty()) results += fileRepository.delete(localEntries)
         val result = results.firstOrNull { !it.success } ?: results.firstOrNull() ?: OperationResult(true, "Nothing to delete")
-        showMessage(result.message)
+        if (results.all { it.success }) showOperationMessage(result.message) else showMessage(result.message)
         if (results.all { it.success }) { clearSelection(); refresh() }
     }
 
@@ -1248,7 +1261,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun runCompressTask(task: FileTask, destination: Uri) {
-        viewModelScope.launch {
+        taskJob = viewModelScope.launch {
             taskRunning = true
             updateTask(task.id) { it.copy(state = TaskState.RUNNING) }
             isLoading = true
@@ -1258,7 +1271,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
             val result = advancedToolsRepository.compressArchive(prepared, destination, task.archiveName.orEmpty(), task.archiveOptions ?: ArchiveOptions())
             isLoading = false
             taskRunning = false
-            showMessage(result.message)
+            if (result.success) showOperationMessage(result.message) else showMessage(result.message)
             if (result.success) {
                 removeTask(task.id)
                 refreshDestination(destination)
@@ -1269,7 +1282,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun runExtractTask(task: FileTask, destination: Uri) {
-        viewModelScope.launch {
+        taskJob = viewModelScope.launch {
             taskRunning = true
             updateTask(task.id) { it.copy(state = TaskState.RUNNING) }
             isLoading = true
@@ -1288,7 +1301,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
             taskRunning = false
             val failed = failures.size
             val message = if (failed == 0) "Extracted $extracted archive(s)" else "Extracted $extracted archive(s); $failed failed"
-            showMessage(message)
+            if (failed == 0) showOperationMessage(message) else showMessage(message)
             if (failed == 0) {
                 if (task.id >= 0L) removeTask(task.id)
                 refreshDestination(destination)
@@ -1300,7 +1313,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun runPasteTask(task: FileTask, destination: Uri) {
         val content = ClipboardState(task.entries, if (task.type == TaskType.MOVE) ClipboardMode.MOVE else ClipboardMode.COPY)
-        viewModelScope.launch {
+        taskJob = viewModelScope.launch {
             taskRunning = true
             updateTask(task.id) { it.copy(state = TaskState.RUNNING) }
             isLoading = true
@@ -1345,7 +1358,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 copyProgressNotifier.finish(result.success, language.t(if (result.success) "transfer_complete" else "transfer_failed"), result.message)
             }
-            showMessage(result.message)
+            if (result.success) showOperationMessage(result.message) else showMessage(result.message)
             if (result.success) {
                 removeTask(task.id)
                 refreshDestination(destination)
@@ -1396,6 +1409,9 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         fileInfoLoading = false
     }
     fun showMessage(value: String) { message = value }
+    private fun showOperationMessage(value: String) {
+        if (_settings.value.showOperationMessages) showMessage(value)
+    }
     fun consumeMessage() { message = null }
 
     private fun connectionMessage(error: Throwable): String {
