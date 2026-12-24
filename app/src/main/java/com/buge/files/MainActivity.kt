@@ -303,7 +303,8 @@ class MainActivity : ComponentActivity() {
                 viewModel.setInstalling(true)
                 try {
                     Toast.makeText(this@MainActivity, "Installing…", Toast.LENGTH_SHORT).show()
-                    val result = appInstaller.install(file, settings)
+                    val selection = if (file.extension == "apk") null else viewModel.apkSelectedPackages.takeIf { it.isNotEmpty() }
+                    val result = appInstaller.install(file, settings, selection)
                     if (result.success) viewModel.markInstallCompleted(true)
                     if (!result.success) {
                         runCatching {
