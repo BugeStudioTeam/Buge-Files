@@ -294,7 +294,8 @@ fun BugeApp(
     onOpenWithType: (FileEntry, String) -> Unit = { entry, _ -> onOpenFile(entry) },
     onOpenWithPackage: (FileEntry, String, String) -> Unit = { entry, _, _ -> onOpenFile(entry) },
     onInstallApk: (FileEntry) -> Unit,
-    onInstallApkWithProfiles: (FileEntry, Set<Int>) -> Unit = { _, _ -> },
+    onInstallApkWithProfiles: (List<FileEntry>, Set<Int>) -> Unit = { _, _ -> },
+    onInstallApkFiles: (List<FileEntry>) -> Unit = {},
     onShareFiles: (List<FileEntry>) -> Unit,
     pickOnly: Boolean = false,
     saveIncoming: Boolean = false,
@@ -480,6 +481,8 @@ fun BugeApp(
                             canOpenWith = selected.size == 1,
                             onOpenWith = { selected.singleOrNull()?.let(onOpenWith) },
                             onOpenAs = { openAsTarget = selected.singleOrNull(); openAsMime = null },
+                            canInstallApks = selected.isNotEmpty() && selected.all { !it.isDirectory && it.extension == "apk" },
+                            onInstallApks = { onInstallApkFiles(selected) },
                             rootMenuExpanded = showRootMenu,
                             onAddLocation = onRequestFolder,
                             onAddSmb = { showRootMenu = false; viewModel.showSmbDialog() },
@@ -910,7 +913,7 @@ fun BugeApp(
                 confirmButton = {
                     TextButton(
                         onClick = {
-                            onInstallApkWithProfiles(prompt.file, selectedProfileIds)
+                            onInstallApkWithProfiles(prompt.files, selectedProfileIds)
                             viewModel.dismissApkInstallPrompt()
                         },
                         enabled = selectedProfileIds.isNotEmpty()
@@ -1024,6 +1027,7 @@ private fun BugeTopBar(
     canFavorite: Boolean, onFavorite: () -> Unit,
     canExtract: Boolean, onExtract: () -> Unit,
     canOpenWith: Boolean, onOpenWith: () -> Unit, onOpenAs: () -> Unit,
+    canInstallApks: Boolean = false, onInstallApks: () -> Unit = {},
     rootMenuExpanded: Boolean, onAddLocation: () -> Unit, onAddSmb: () -> Unit, onRemoveRoot: (RootLocation) -> Unit,
     onSetDefaultPage: () -> Unit, showSearchButton: Boolean = false, onSearch: () -> Unit = {}
 ) {
@@ -1070,6 +1074,7 @@ private fun BugeTopBar(
                                 DropdownMenuItem(text = { Text(language.t("open_as")) }, leadingIcon = { Icon(Icons.Outlined.FileOpen, null) }, onClick = { selectionMenu = false; onOpenAs() })
                             }
                             if (canFavorite) DropdownMenuItem(text = { Text(language.t("favorite")) }, leadingIcon = { Icon(Icons.Outlined.Bookmark, null) }, onClick = { selectionMenu = false; onFavorite() })
+                            if (canInstallApks) DropdownMenuItem(text = { Text("Install together") }, leadingIcon = { Icon(Icons.Outlined.FileOpen, null) }, onClick = { selectionMenu = false; onInstallApks() })
                             if (canExtract) DropdownMenuItem(text = { Text(language.t("extract")) }, leadingIcon = { Icon(Icons.Outlined.Archive, null) }, onClick = { selectionMenu = false; onExtract() })
                             DropdownMenuItem(text = { Text(language.t("compress")) }, leadingIcon = { Icon(Icons.Outlined.Archive, null) }, onClick = { selectionMenu = false; onCompress() })
                             DropdownMenuItem(text = { Text(language.t("share"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }, leadingIcon = { Icon(Icons.Outlined.Share, null) }, onClick = { selectionMenu = false; onShare() })
