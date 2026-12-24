@@ -294,6 +294,7 @@ fun BugeApp(
     onOpenWithType: (FileEntry, String) -> Unit = { entry, _ -> onOpenFile(entry) },
     onOpenWithPackage: (FileEntry, String, String) -> Unit = { entry, _, _ -> onOpenFile(entry) },
     onInstallApk: (FileEntry) -> Unit,
+    onInstallApkWithProfiles: (FileEntry, Set<Int>) -> Unit = { _, _ -> },
     onShareFiles: (List<FileEntry>) -> Unit,
     pickOnly: Boolean = false,
     saveIncoming: Boolean = false,
@@ -871,6 +872,43 @@ fun BugeApp(
                     }
                 },
                 onDismiss = viewModel::dismissApk
+            )
+        }
+        viewModel.apkInstallPrompt?.let { prompt ->
+            var selectedProfileIds by remember(prompt) { mutableStateOf(prompt.selected) }
+            AlertDialog(
+                onDismissRequest = viewModel::dismissApkInstallPrompt,
+                title = { Text("Install to profiles") },
+                text = {
+                    Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
+                        prompt.profiles.forEach { profile ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().clickable {
+                                    selectedProfileIds = if (profile.id in selectedProfileIds) selectedProfileIds - profile.id else selectedProfileIds + profile.id
+                                },
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = profile.id in selectedProfileIds,
+                                    onCheckedChange = { checked ->
+                                        selectedProfileIds = if (checked) selectedProfileIds + profile.id else selectedProfileIds - profile.id
+                                    }
+                                )
+                                Text("${profile.name} (${profile.id})", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            onInstallApkWithProfiles(prompt.file, selectedProfileIds)
+                            viewModel.dismissApkInstallPrompt()
+                        },
+                        enabled = selectedProfileIds.isNotEmpty()
+                    ) { Text(language.t("install")) }
+                },
+                dismissButton = { TextButton(onClick = viewModel::dismissApkInstallPrompt) { Text(language.t("cancel")) } }
             )
         }
         if (viewModel.smbDialogVisible) {
