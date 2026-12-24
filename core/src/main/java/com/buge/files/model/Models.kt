@@ -94,6 +94,8 @@ data class FileEntry(
     val extension: String get() = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
 }
 
+data class AndroidUserProfile(val id: Int, val name: String)
+
 data class FileInfo(
     val entry: FileEntry,
     val fullPath: String?,
