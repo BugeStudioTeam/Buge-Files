@@ -8,28 +8,34 @@ import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.zip.ZipInputStream
 
 class AppInstaller(private val context: Context) {
     private val resolver: ContentResolver = context.contentResolver
 
     suspend fun install(file: FileEntry, settings: AppSettings): OperationResult = withContext(Dispatchers.IO) {
-        val apk = prepare(file) ?: return@withContext failure("APK is not available")
-        val staging = "/data/local/tmp/buge_install_${System.currentTimeMillis()}.apk"
+        val apks = prepareApks(file) ?: return@withContext failure("APK is not available")
+        val stagingDir = "/data/local/tmp/buge_install_${System.currentTimeMillis()}"
         try {
-            val staged = stage(settings, apk, staging)
-            val installPath = if (staged) staging else apk.path
-            val flags = buildList {
-                add("-r")
-                if (settings.allowDowngrade) add("-d")
-                if (settings.allowTestPackages) add("-t")
-                if (settings.installAllUsers) { add("--user"); add("all") }
-                if (settings.installerPackage.isNotBlank()) {
-                    add("-i")
-                    add(settings.installerPackage.trim())
+            val staged = stageAll(settings, apks, stagingDir)
+            if (!staged) return@withContext failure("Could not stage APK files")
+            val result = if (apks.size == 1) {
+                val installPath = "$stagingDir/${apks[0].name}"
+                val command = "pm install ${installFlags(settings).joinToString(" ")} ${shellQuote(installPath)}"
+                run(settings, command)
+            } else {
+                val flags = installFlags(settings).joinToString(" ")
+                val writes = apks.joinToString("\n") { apk ->
+                    "pm install-write \"\$SESSION\" ${shellQuote(apk.name)} ${shellQuote("$stagingDir/${apk.name}")} || exit 1"
                 }
-            }
-            val command = "pm install ${flags.joinToString(" ")} ${shellQuote(installPath)}"
-            val result = run(settings, command) ?: return@withContext failure("Installation is unavailable")
+                val command = """
+                    SESSION=${'$'}(pm install-create $flags | sed -n 's/.*\[\([0-9][0-9]*\)\].*/\1/p')
+                    [ -n "${'$'}SESSION" ] || { echo "install-create failed"; exit 1; }
+                    $writes
+                    pm install-commit "${'$'}SESSION"
+                """.trimIndent()
+                run(settings, command)
+            } ?: return@withContext failure("Installation is unavailable")
             val output = result.output.trim()
             val lowered = output.lowercase()
             val success = result.exitCode == 0 && !lowered.contains("failure") && !lowered.contains("error") && !lowered.contains("exception")
@@ -40,33 +46,87 @@ class AppInstaller(private val context: Context) {
                 OperationResult(false, detail.take(220), detail)
             }
         } finally {
-            run(settings, "rm -f ${shellQuote(staging)}")
-            apk.delete()
+            run(settings, "rm -rf ${shellQuote(stagingDir)}")
+            apks.forEach { apk -> apk.parentFile?.takeIf { it.name.startsWith("install_") }?.deleteRecursively() ?: apk.delete() }
         }
     }
 
-    private fun stage(settings: AppSettings, apk: File, staging: String): Boolean {
-        val command = "cp ${shellQuote(apk.path)} ${shellQuote(staging)} && chmod 644 ${shellQuote(staging)}"
-        val result = run(settings, command) ?: return false
+    private fun installFlags(settings: AppSettings): List<String> = buildList {
+        add("-r")
+        if (settings.allowDowngrade) add("-d")
+        if (settings.allowTestPackages) add("-t")
+        if (settings.installAllUsers) { add("--user"); add("all") }
+        if (settings.installerPackage.isNotBlank()) {
+            add("-i")
+            add(settings.installerPackage.trim())
+        }
+    }
+
+    private fun stageAll(settings: AppSettings, apks: List<File>, stagingDir: String): Boolean {
+        val commands = buildList {
+            add("mkdir -p ${shellQuote(stagingDir)}")
+            apks.forEach { apk ->
+                val target = "$stagingDir/${apk.name}"
+                add("cp ${shellQuote(apk.path)} ${shellQuote(target)}")
+                add("chmod 644 ${shellQuote(target)}")
+            }
+        }.joinToString(" && ")
+        val result = run(settings, commands) ?: return false
         return result.exitCode == 0
+    }
+
+    private fun prepareApks(file: FileEntry): List<File>? = runCatching {
+        val baseDir = context.externalCacheDir ?: context.cacheDir
+        if (file.extension == "apk") {
+            val target = File(baseDir, "install_${System.currentTimeMillis()}.apk")
+            val input = openStream(file) ?: return null
+            input.use { source -> target.outputStream().use { output -> source.copyTo(output) } }
+            if (target.length() > 0L) listOf(target) else { target.delete(); null }
+        } else {
+            val directory = File(baseDir, "install_${System.currentTimeMillis()}")
+            directory.mkdirs()
+            val outputFiles = mutableListOf<File>()
+            val input = openStream(file) ?: return null
+            input.use { source ->
+                ZipInputStream(source).use { zip ->
+                    while (true) {
+                        val entry = zip.nextEntry ?: break
+                        val baseName = entry.name.substringAfterLast('/')
+                        if (!entry.isDirectory && baseName.lowercase().endsWith(".apk") && baseName.isNotBlank()) {
+                            var name = baseName.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                            var target = File(directory, name)
+                            var index = 1
+                            while (target.exists()) {
+                                name = "${baseName.substringBeforeLast('.')}_$index.apk"
+                                target = File(directory, name)
+                                index++
+                            }
+                            target.outputStream().use { output -> zip.copyTo(output) }
+                            if (target.length() > 0L) outputFiles += target
+                        }
+                        zip.closeEntry()
+                    }
+                }
+            }
+            if (outputFiles.isEmpty()) {
+                directory.deleteRecursively()
+                null
+            } else {
+                outputFiles
+            }
+        }
+    }.getOrNull()
+
+    private fun openStream(file: FileEntry) = if (file.uri.scheme == ContentResolver.SCHEME_FILE) {
+        file.uri.path?.let(::File)?.takeIf { it.exists() }?.inputStream()
+    } else {
+        resolver.openInputStream(file.uri)
     }
 
     private fun run(settings: AppSettings, command: String): ShellResult? = when (settings.installMethod) {
         InstallMethod.ROOT -> runAsRoot(settings.rootCommand, command)
         InstallMethod.SHIZUKU -> ShizukuShell.exec(command)
     }
-
-    private fun prepare(file: FileEntry): File? = runCatching {
-        val directory = context.externalCacheDir ?: context.cacheDir
-        val target = File(directory, "install_${System.currentTimeMillis()}.apk")
-        val input = if (file.uri.scheme == ContentResolver.SCHEME_FILE) {
-            file.uri.path?.let(::File)?.takeIf { it.exists() }?.inputStream()
-        } else {
-            resolver.openInputStream(file.uri)
-        } ?: return null
-        input.use { source -> target.outputStream().use { output -> source.copyTo(output) } }
-        if (target.length() > 0L) target else { target.delete(); null }
-    }.getOrNull()
 
     private fun runAsRoot(rootCommand: String, command: String): ShellResult? = runCatching {
         val parts = rootCommand.trim().split(Regex("\\s+")).filter { it.isNotBlank() }.ifEmpty { listOf("su") }
