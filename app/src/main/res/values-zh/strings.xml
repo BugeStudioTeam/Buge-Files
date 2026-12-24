@@ -82,6 +82,9 @@
     <string name="color">配色</string>
     <string name="language">语言</string>
     <string name="behavior">行为</string>
+    <string name="navigation">导航</string>
+    <string name="file_list">文件列表</string>
+    <string name="controls">控件与反馈</string>
     <string name="compact">紧凑列表</string>
     <string name="haptics">触觉反馈</string>
     <string name="about">关于</string>
