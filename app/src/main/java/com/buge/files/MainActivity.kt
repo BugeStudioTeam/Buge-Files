@@ -103,6 +103,7 @@ class MainActivity : ComponentActivity() {
                 onOpenWithType = ::openWithType,
                 onOpenWithPackage = ::openWithPackage,
                 onInstallApk = ::installApk,
+                onInstallApkWithProfiles = ::installApkWithProfiles,
                 onShareFiles = ::shareFiles,
                 pickOnly = selectMode,
                 saveIncoming = saveMode,
@@ -296,27 +297,48 @@ class MainActivity : ComponentActivity() {
         finish()
     }
 
+    private fun installApkWithProfiles(file: FileEntry, userIds: Set<Int>) {
+        val settings = viewModel.settings.value
+        viewModel.dismissApkInstallPrompt()
+        lifecycleScope.launch {
+            viewModel.setInstalling(true)
+            try {
+                Toast.makeText(this@MainActivity, "Installing…", Toast.LENGTH_SHORT).show()
+                val selection = if (file.extension == "apk") null else viewModel.apkSelectedPackages.takeIf { it.isNotEmpty() }
+                val result = appInstaller.install(file, settings, selection, userIds)
+                if (result.success) viewModel.markInstallCompleted(true)
+                if (!result.success) {
+                    runCatching {
+                        val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("Buge Files installation error", result.detail ?: result.message))
+                    }
+                }
+                val text = if (result.success) result.message else "${result.message}\nFailure details copied to clipboard"
+                Toast.makeText(this@MainActivity, text, Toast.LENGTH_LONG).show()
+            } finally {
+                viewModel.setInstalling(false)
+            }
+        }
+    }
+
     private fun installApk(file: FileEntry) {
         val settings = viewModel.settings.value
         if (settings.installEnabled) {
             lifecycleScope.launch {
-                viewModel.setInstalling(true)
-                try {
-                    Toast.makeText(this@MainActivity, "Installing…", Toast.LENGTH_SHORT).show()
-                    val result = appInstaller.install(file, settings)
-                    if (result.success) viewModel.markInstallCompleted(true)
-                    if (!result.success) {
-                        runCatching {
-                            val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-                            clipboard.setPrimaryClip(ClipData.newPlainText("Buge Files installation error", result.detail ?: result.message))
-                        }
-                    }
-                    val text = if (result.success) result.message else "${result.message}\nFailure details copied to clipboard"
-                    Toast.makeText(this@MainActivity, text, Toast.LENGTH_LONG).show()
-                } finally {
-                    viewModel.setInstalling(false)
+                val profiles = appInstaller.listProfiles(settings)
+                if (profiles.size > 1) {
+                    val currentUser = android.os.Process.myUid() / 100000
+                    val defaultSelection = profiles.firstOrNull { it.id == currentUser }?.let { setOf(it.id) }
+                        ?: setOf(profiles.first().id)
+                    viewModel.promptApkInstall(file, profiles, defaultSelection)
+                } else {
+                    installApkWithProfiles(file, profiles.map { it.id }.toSet())
                 }
             }
+            return
+        }
+        if (file.extension != "apk") {
+            Toast.makeText(this, "Enable app installer to install ${file.extension.uppercase()} bundles", Toast.LENGTH_LONG).show()
             return
         }
         val uri = safeUri(file) ?: run {

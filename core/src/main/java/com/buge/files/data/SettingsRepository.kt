@@ -38,6 +38,8 @@ class SettingsRepository(private val context: Context) {
         val installAllUsers = booleanPreferencesKey("install_all_users")
         val showRecents = booleanPreferencesKey("show_recents")
         val alwaysShowCreateButton = booleanPreferencesKey("always_show_create_button")
+        val showOperationMessages = booleanPreferencesKey("show_operation_messages")
+        val compactSearchButton = booleanPreferencesKey("compact_search_button")
         val defaultDestination = stringPreferencesKey("default_destination")
         val fabStyle = stringPreferencesKey("fab_style")
         val pureBlack = booleanPreferencesKey("pure_black")
@@ -82,6 +84,8 @@ class SettingsRepository(private val context: Context) {
             installAllUsers = prefs[Keys.installAllUsers] ?: false,
             showRecents = prefs[Keys.showRecents] ?: true,
             alwaysShowCreateButton = prefs[Keys.alwaysShowCreateButton] ?: false,
+            showOperationMessages = prefs[Keys.showOperationMessages] ?: false,
+            compactSearchButton = prefs[Keys.compactSearchButton] ?: false,
             defaultDestination = enumValue(prefs[Keys.defaultDestination], AppDestination.BROWSE),
             fabStyle = enumValue(prefs[Keys.fabStyle], FabStyle.EXTENDED),
             pureBlack = prefs[Keys.pureBlack] ?: false,
@@ -135,6 +139,8 @@ class SettingsRepository(private val context: Context) {
         prefs[Keys.installAllUsers] = settings.installAllUsers
         prefs[Keys.showRecents] = settings.showRecents
         prefs[Keys.alwaysShowCreateButton] = settings.alwaysShowCreateButton
+        prefs[Keys.showOperationMessages] = settings.showOperationMessages
+        prefs[Keys.compactSearchButton] = settings.compactSearchButton
         prefs[Keys.defaultDestination] = settings.defaultDestination.name
         prefs[Keys.fabStyle] = settings.fabStyle.name
         prefs[Keys.pureBlack] = settings.pureBlack
