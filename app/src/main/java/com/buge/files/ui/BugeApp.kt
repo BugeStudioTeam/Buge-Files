@@ -883,9 +883,11 @@ fun BugeApp(
             CodeEditorScreen(
                 file = file,
                 content = viewModel.editorText,
+                format = viewModel.editorFormat,
                 loading = viewModel.editorLoading,
                 language = language,
                 onContentChange = viewModel::updateEditorText,
+                onFormatChange = viewModel::updateEditorFormat,
                 onSave = viewModel::saveEditor,
                 onSaveAs = viewModel::saveEditorAs,
                 onDismiss = viewModel::dismissEditor
@@ -3465,7 +3467,7 @@ private fun SignatureDialog(title: String, signatures: List<String>, language: A
 }
 
 @Composable
-private fun CodeEditorScreen(file: FileEntry, content: String, loading: Boolean, language: AppLanguage, onContentChange: (String) -> Unit, onSave: () -> Unit, onSaveAs: (String) -> Unit, onDismiss: () -> Unit) {
+private fun CodeEditorScreen(file: FileEntry, content: String, format: String, loading: Boolean, language: AppLanguage, onContentChange: (String) -> Unit, onFormatChange: (String) -> Unit, onSave: () -> Unit, onSaveAs: (String) -> Unit, onDismiss: () -> Unit) {
     var undoStack by remember(file.uri) { mutableStateOf<List<String>>(emptyList()) }
     var redoStack by remember(file.uri) { mutableStateOf<List<String>>(emptyList()) }
     var showSearch by remember(file.uri) { mutableStateOf(false) }
@@ -3473,7 +3475,6 @@ private fun CodeEditorScreen(file: FileEntry, content: String, loading: Boolean,
     var showMore by remember { mutableStateOf(false) }
     var showSaveAs by remember { mutableStateOf(false) }
     var showFormatDialog by remember { mutableStateOf(false) }
-    var selectedFormat by remember(file.uri) { mutableStateOf(detectEditorFormat(file)) }
     var fontScale by remember(file.uri) { mutableStateOf(1f) }
     fun applyEdit(value: String) {
         if (value == content) return
@@ -3503,7 +3504,7 @@ private fun CodeEditorScreen(file: FileEntry, content: String, loading: Boolean,
                     IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, language.t("close")) }
                     Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
                         Text(file.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("$selectedFormat · ${content.count { it == '\n' } + 1} ${language.t("lines")}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("$format · ${content.count { it == '\n' } + 1} ${language.t("lines")}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     IconButton(onClick = ::undo, enabled = undoStack.isNotEmpty()) { Icon(Icons.Outlined.Undo, "Undo") }
                     IconButton(onClick = ::redo, enabled = redoStack.isNotEmpty()) { Icon(Icons.Outlined.Redo, "Redo") }
@@ -3526,7 +3527,7 @@ private fun CodeEditorScreen(file: FileEntry, content: String, loading: Boolean,
                             DropdownMenuItem(
                                 text = { Text("Format") },
                                 leadingIcon = { Icon(Icons.Outlined.Code, null) },
-                                trailingIcon = { Text(selectedFormat, style = MaterialTheme.typography.labelMedium) },
+                                trailingIcon = { Text(format, style = MaterialTheme.typography.labelMedium) },
                                 onClick = { showMore = false; showFormatDialog = true }
                             )
                         }
@@ -3564,11 +3565,11 @@ private fun CodeEditorScreen(file: FileEntry, content: String, loading: Boolean,
                     val commentColor = MaterialTheme.colorScheme.onSurfaceVariant
                     val tagColor = MaterialTheme.colorScheme.primary
                     val syntaxColors = EditorSyntaxColors(keywordColor, stringColor, numberColor, commentColor, tagColor)
-                    val visualTransformation = remember(selectedFormat, keywordColor, stringColor, numberColor, commentColor, tagColor) {
+                    val visualTransformation = remember(format, keywordColor, stringColor, numberColor, commentColor, tagColor) {
                         object : VisualTransformation {
                             override fun filter(text: AnnotatedString): TransformedText {
                                 return TransformedText(
-                                    highlightEditorText(text.text, selectedFormat, syntaxColors),
+                                    highlightEditorText(text.text, format, syntaxColors),
                                     OffsetMapping.Identity
                                 )
                             }
@@ -3645,12 +3646,12 @@ private fun CodeEditorScreen(file: FileEntry, content: String, loading: Boolean,
             onDismissRequest = { showFormatDialog = false },
             title = { Text("Format") },
             text = {
-                Column {
-                    editorFormats.forEach { format ->
+                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                    editorFormats.forEach { option ->
                         AppearanceOptionRow(
-                            label = format,
-                            selected = selectedFormat == format,
-                            onSelect = { selectedFormat = format }
+                            label = option,
+                            selected = format == option,
+                            onSelect = { onFormatChange(option) }
                         )
                     }
                 }
