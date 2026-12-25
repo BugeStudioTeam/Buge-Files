@@ -174,7 +174,7 @@ data class AppSettings(
     val alwaysShowCreateButton: Boolean = false,
     val showOperationMessages: Boolean = false,
     val compactSearchButton: Boolean = false,
-    val pillNavigation: Boolean = true,
+    val pillNavigation: Boolean = false,
     val defaultDestination: AppDestination = AppDestination.BROWSE,
     val fabStyle: FabStyle = FabStyle.EXTENDED,
     val pureBlack: Boolean = false,

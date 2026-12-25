@@ -87,7 +87,7 @@ class SettingsRepository(private val context: Context) {
             alwaysShowCreateButton = prefs[Keys.alwaysShowCreateButton] ?: false,
             showOperationMessages = prefs[Keys.showOperationMessages] ?: false,
             compactSearchButton = prefs[Keys.compactSearchButton] ?: false,
-            pillNavigation = prefs[Keys.pillNavigation] ?: true,
+            pillNavigation = prefs[Keys.pillNavigation] ?: false,
             defaultDestination = enumValue(prefs[Keys.defaultDestination], AppDestination.BROWSE),
             fabStyle = enumValue(prefs[Keys.fabStyle], FabStyle.EXTENDED),
             pureBlack = prefs[Keys.pureBlack] ?: false,
