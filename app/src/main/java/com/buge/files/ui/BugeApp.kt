@@ -1194,7 +1194,7 @@ private fun BugeNavigationBar(destination: AppDestination, language: AppLanguage
         Surface(
             shape = RoundedCornerShape(50),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shadowElevation = 8.dp,
+            shadowElevation = 0.dp,
             tonalElevation = 3.dp,
             modifier = Modifier
                 .widthIn(max = maxPillWidth)
