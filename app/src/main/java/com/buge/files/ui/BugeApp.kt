@@ -1186,20 +1186,27 @@ private fun BugeNavigationBar(destination: AppDestination, language: AppLanguage
     val pillHeight by animateFloatAsState(targetRect?.height ?: 0f, spring(stiffness = Spring.StiffnessMediumLow), label = "navPillHeight")
     val pillColor = MaterialTheme.colorScheme.primaryContainer
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
+        val maxPillWidth = maxWidth
         Surface(
             shape = RoundedCornerShape(50),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             shadowElevation = 8.dp,
             tonalElevation = 3.dp,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .widthIn(max = maxPillWidth)
+                .animateContentSize(
+                    animationSpec = spring(
+                        stiffness = Spring.StiffnessMediumLow,
+                        dampingRatio = Spring.DampingRatioMediumBouncy
+                    )
+                )
         ) {
             Row(
                 modifier = Modifier
-                    .fillMaxWidth()
                     .onGloballyPositioned { rowCoordinates.value = it; updateBounds() }
                     .drawBehind {
                         if (pillWidth > 0.5f && pillHeight > 0.5f) {
@@ -1212,7 +1219,7 @@ private fun BugeNavigationBar(destination: AppDestination, language: AppLanguage
                         }
                     }
                     .padding(horizontal = 6.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 items.forEach { item ->
