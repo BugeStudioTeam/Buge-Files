@@ -32,7 +32,7 @@ import kotlinx.coroutines.withContext
 import rikka.shizuku.Shizuku
 
 data class BrowseScrollPosition(val index: Int, val offset: Int)
-data class ApkInstallPrompt(val file: FileEntry, val profiles: List<AndroidUserProfile>, val selected: Set<Int>)
+data class ApkInstallPrompt(val files: List<FileEntry>, val profiles: List<AndroidUserProfile>, val selected: Set<Int>)
 
 private data class ArchiveReturn(val root: RootLocation?, val path: List<RootLocation>, val archiveUri: Uri? = null, val directoryUri: Uri? = null)
 
@@ -1588,8 +1588,8 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         apkSelectedPackages = if (name in apkSelectedPackages) apkSelectedPackages - name else apkSelectedPackages + name
     }
 
-    fun promptApkInstall(file: FileEntry, profiles: List<AndroidUserProfile>, selected: Set<Int>) {
-        apkInstallPrompt = ApkInstallPrompt(file, profiles, selected)
+    fun promptApkInstall(files: List<FileEntry>, profiles: List<AndroidUserProfile>, selected: Set<Int>) {
+        apkInstallPrompt = ApkInstallPrompt(files, profiles, selected)
     }
 
     fun dismissApkInstallPrompt() { apkInstallPrompt = null }

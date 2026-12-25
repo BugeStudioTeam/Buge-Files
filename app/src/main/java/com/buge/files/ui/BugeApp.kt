@@ -20,12 +20,15 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -146,6 +149,7 @@ import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Vibration
 import androidx.compose.material.icons.outlined.VideoFile
+import androidx.compose.material.icons.outlined.ViewCarousel
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CardDefaults
@@ -204,6 +208,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -223,7 +229,11 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -294,7 +304,8 @@ fun BugeApp(
     onOpenWithType: (FileEntry, String) -> Unit = { entry, _ -> onOpenFile(entry) },
     onOpenWithPackage: (FileEntry, String, String) -> Unit = { entry, _, _ -> onOpenFile(entry) },
     onInstallApk: (FileEntry) -> Unit,
-    onInstallApkWithProfiles: (FileEntry, Set<Int>) -> Unit = { _, _ -> },
+    onInstallApkWithProfiles: (List<FileEntry>, Set<Int>) -> Unit = { _, _ -> },
+    onInstallApkFiles: (List<FileEntry>) -> Unit = {},
     onShareFiles: (List<FileEntry>) -> Unit,
     pickOnly: Boolean = false,
     saveIncoming: Boolean = false,
@@ -394,7 +405,7 @@ fun BugeApp(
     BugeTheme(settings) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxSize()) {
-                if (wide) {
+                if (wide && !settings.pillNavigation) {
                     BugeNavigationRail(
                         destination = viewModel.destination,
                         language = language,
@@ -480,6 +491,8 @@ fun BugeApp(
                             canOpenWith = selected.size == 1,
                             onOpenWith = { selected.singleOrNull()?.let(onOpenWith) },
                             onOpenAs = { openAsTarget = selected.singleOrNull(); openAsMime = null },
+                            canInstallApks = selected.isNotEmpty() && selected.all { !it.isDirectory && it.extension == "apk" },
+                            onInstallApks = { onInstallApkFiles(selected) },
                             rootMenuExpanded = showRootMenu,
                             onAddLocation = onRequestFolder,
                             onAddSmb = { showRootMenu = false; viewModel.showSmbDialog() },
@@ -490,7 +503,7 @@ fun BugeApp(
                         )
                     },
                     bottomBar = {
-                        if (!wide) BugeNavigationBar(viewModel.destination, language, settings.showRecents, viewModel::selectDestination, Modifier.zIndex(2f))
+                        if (!wide || settings.pillNavigation) BugeNavigationBar(viewModel.destination, language, settings.showRecents, viewModel::selectDestination, Modifier.zIndex(2f), settings.pillNavigation)
                     },
                     floatingActionButton = {
                         if (viewModel.destination == AppDestination.BROWSE && currentRoot != null && !viewModel.isSearching) {
@@ -910,7 +923,7 @@ fun BugeApp(
                 confirmButton = {
                     TextButton(
                         onClick = {
-                            onInstallApkWithProfiles(prompt.file, selectedProfileIds)
+                            onInstallApkWithProfiles(prompt.files, selectedProfileIds)
                             viewModel.dismissApkInstallPrompt()
                         },
                         enabled = selectedProfileIds.isNotEmpty()
@@ -1024,6 +1037,7 @@ private fun BugeTopBar(
     canFavorite: Boolean, onFavorite: () -> Unit,
     canExtract: Boolean, onExtract: () -> Unit,
     canOpenWith: Boolean, onOpenWith: () -> Unit, onOpenAs: () -> Unit,
+    canInstallApks: Boolean = false, onInstallApks: () -> Unit = {},
     rootMenuExpanded: Boolean, onAddLocation: () -> Unit, onAddSmb: () -> Unit, onRemoveRoot: (RootLocation) -> Unit,
     onSetDefaultPage: () -> Unit, showSearchButton: Boolean = false, onSearch: () -> Unit = {}
 ) {
@@ -1070,6 +1084,7 @@ private fun BugeTopBar(
                                 DropdownMenuItem(text = { Text(language.t("open_as")) }, leadingIcon = { Icon(Icons.Outlined.FileOpen, null) }, onClick = { selectionMenu = false; onOpenAs() })
                             }
                             if (canFavorite) DropdownMenuItem(text = { Text(language.t("favorite")) }, leadingIcon = { Icon(Icons.Outlined.Bookmark, null) }, onClick = { selectionMenu = false; onFavorite() })
+                            if (canInstallApks) DropdownMenuItem(text = { Text("Install together") }, leadingIcon = { Icon(Icons.Outlined.FileOpen, null) }, onClick = { selectionMenu = false; onInstallApks() })
                             if (canExtract) DropdownMenuItem(text = { Text(language.t("extract")) }, leadingIcon = { Icon(Icons.Outlined.Archive, null) }, onClick = { selectionMenu = false; onExtract() })
                             DropdownMenuItem(text = { Text(language.t("compress")) }, leadingIcon = { Icon(Icons.Outlined.Archive, null) }, onClick = { selectionMenu = false; onCompress() })
                             DropdownMenuItem(text = { Text(language.t("share"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }, leadingIcon = { Icon(Icons.Outlined.Share, null) }, onClick = { selectionMenu = false; onShare() })
@@ -1131,14 +1146,182 @@ private fun CreateFabMenu(expanded: Boolean, language: AppLanguage, onToggle: ()
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun BugeNavigationBar(destination: AppDestination, language: AppLanguage, showRecents: Boolean, onSelect: (AppDestination) -> Unit, modifier: Modifier = Modifier) {
-    NavigationBar(modifier = modifier) {
-        navigationItems(language, showRecents).forEach { item ->
-            NavigationBarItem(
-                selected = destination == item.first,
-                onClick = { onSelect(item.first) },
-                icon = { Icon(item.second, null) },
-                label = { Text(item.third, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, modifier = Modifier.basicMarquee()) }
+private fun BugeNavigationBar(destination: AppDestination, language: AppLanguage, showRecents: Boolean, onSelect: (AppDestination) -> Unit, modifier: Modifier = Modifier, pillStyle: Boolean = true) {
+    if (!pillStyle) {
+        NavigationBar(modifier = modifier) {
+            navigationItems(language, showRecents).forEach { item ->
+                NavigationBarItem(
+                    selected = destination == item.first,
+                    onClick = { onSelect(item.first) },
+                    icon = { Icon(item.second, null) },
+                    label = { Text(item.third, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, modifier = Modifier.basicMarquee()) }
+                )
+            }
+        }
+        return
+    }
+    val items = navigationItems(language, showRecents)
+    val rowCoordinates = remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val itemCoordinates = remember { mutableMapOf<String, LayoutCoordinates>() }
+    val itemBounds = remember { mutableStateMapOf<String, Rect>() }
+    var dragging by remember { mutableStateOf(false) }
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+    var hoveredDestination by remember { mutableStateOf<AppDestination?>(null) }
+
+    fun updateBounds() {
+        val row = rowCoordinates.value ?: return
+        if (!row.isAttached) return
+        itemCoordinates.forEach { (key, coords) ->
+            if (!coords.isAttached) return@forEach
+            val pos = row.localPositionOf(coords, Offset.Zero)
+            val rect = Rect(pos.x, pos.y, pos.x + coords.size.width, pos.y + coords.size.height)
+            if (itemBounds[key] != rect) itemBounds[key] = rect
+        }
+    }
+
+    val selectedRect = itemBounds[destination.name]
+    val targetRect = if (dragging) hoveredDestination?.let { itemBounds[it.name] } ?: selectedRect else selectedRect
+    val pillLeft by animateFloatAsState(targetRect?.left ?: 0f, spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioLowBouncy), label = "navPillLeft")
+    val pillTop by animateFloatAsState(targetRect?.top ?: 0f, spring(stiffness = Spring.StiffnessMediumLow), label = "navPillTop")
+    val pillWidth by animateFloatAsState(targetRect?.width ?: 0f, spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioLowBouncy), label = "navPillWidth")
+    val pillHeight by animateFloatAsState(targetRect?.height ?: 0f, spring(stiffness = Spring.StiffnessMediumLow), label = "navPillHeight")
+    val pillColor = MaterialTheme.colorScheme.primaryContainer
+
+    BoxWithConstraints(
+        modifier = modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        val maxPillWidth = maxWidth
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shadowElevation = 0.dp,
+            tonalElevation = 3.dp,
+            modifier = Modifier
+                .widthIn(max = maxPillWidth)
+                .animateContentSize(
+                    animationSpec = spring(
+                        stiffness = Spring.StiffnessMediumLow,
+                        dampingRatio = Spring.DampingRatioMediumBouncy
+                    )
+                )
+        ) {
+            Row(
+                modifier = Modifier
+                    .onGloballyPositioned { rowCoordinates.value = it; updateBounds() }
+                    .drawBehind {
+                        if (pillWidth > 0.5f && pillHeight > 0.5f) {
+                            drawRoundRect(
+                                color = pillColor,
+                                topLeft = Offset(pillLeft, pillTop),
+                                size = Size(pillWidth, pillHeight),
+                                cornerRadius = CornerRadius(pillHeight / 2f, pillHeight / 2f)
+                            )
+                        }
+                    }
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items.forEach { item ->
+                    val selected = destination == item.first
+                    val hovered = dragging && hoveredDestination == item.first
+                    val dragModifier = if (selected) {
+                        Modifier.pointerInput(Unit) {
+                            detectHorizontalDragGestures(
+                                onDragStart = {
+                                    dragging = true
+                                    dragOffset = 0f
+                                    hoveredDestination = destination
+                                },
+                                onDragEnd = {
+                                    val target = hoveredDestination ?: destination
+                                    dragging = false
+                                    dragOffset = 0f
+                                    hoveredDestination = null
+                                    if (target != destination) onSelect(target)
+                                },
+                                onDragCancel = {
+                                    dragging = false
+                                    dragOffset = 0f
+                                    hoveredDestination = null
+                                }
+                            ) { change, dragAmount ->
+                                dragOffset += dragAmount
+                                change.consume()
+                                val selectedCenter = itemBounds[destination.name]?.center?.x
+                                if (selectedCenter != null) {
+                                    val fingerX = selectedCenter + dragOffset
+                                    hoveredDestination = items.minByOrNull { candidate ->
+                                        val center = itemBounds[candidate.first.name]?.center?.x ?: Float.MAX_VALUE
+                                        kotlin.math.abs(center - fingerX)
+                                    }?.first
+                                }
+                            }
+                        }
+                    } else Modifier
+                    PillNavigationItem(
+                        selected = selected,
+                        hovered = hovered,
+                        icon = item.second,
+                        label = item.third,
+                        onClick = { onSelect(item.first) },
+                        modifier = Modifier
+                            .onGloballyPositioned { coords ->
+                                itemCoordinates[item.first.name] = coords
+                                updateBounds()
+                            }
+                            .then(dragModifier)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PillNavigationItem(selected: Boolean, hovered: Boolean, icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val covered = selected || hovered
+    val contentColor by animateColorAsState(
+        targetValue = if (covered) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = tween(220),
+        label = "pillNavContent"
+    )
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 1.05f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioMediumBouncy),
+        label = "pillNavScale"
+    )
+    Row(
+        modifier = modifier
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clip(RoundedCornerShape(50))
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+            .padding(horizontal = if (selected) 14.dp else 10.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Icon(icon, contentDescription = label, tint = contentColor, modifier = Modifier.size(23.dp))
+        AnimatedVisibility(
+            visible = selected,
+            enter = expandHorizontally(
+                animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioMediumBouncy),
+                expandFrom = Alignment.Start
+            ) + fadeIn(tween(220)),
+            exit = shrinkHorizontally(
+                animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy),
+                shrinkTowards = Alignment.Start
+            ) + fadeOut(tween(160))
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = contentColor,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -2401,7 +2584,7 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
                         summary = paneModeLabel(language, settings.paneMode),
                         icon = Icons.AutoMirrored.Outlined.CompareArrows,
                         index = 0,
-                        count = 5,
+                        count = 6,
                         onClick = { paneModeDialog = true }
                     )
                     SettingsActionCard(
@@ -2409,10 +2592,10 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
                         summary = defaultDestinationLabel(language, settings.defaultDestination),
                         icon = Icons.Outlined.Home,
                         index = 1,
-                        count = 5,
+                        count = 6,
                         onClick = { defaultPageDialog = true }
                     )
-                    SettingSwitch(language.t("show_recents"), settings.showRecents, 2, 5, icon = Icons.Outlined.FileOpen, supportingText = language.t("show_recents_summary")) { enabled ->
+                    SettingSwitch(language.t("show_recents"), settings.showRecents, 2, 6, icon = Icons.Outlined.FileOpen, supportingText = language.t("show_recents_summary")) { enabled ->
                         onSettingsChange(
                             settings.copy(
                                 showRecents = enabled,
@@ -2420,8 +2603,9 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
                             )
                         )
                     }
-                    SettingSwitch(language.t("compact_search_button"), settings.compactSearchButton, 3, 5, icon = Icons.Outlined.Search, supportingText = language.t("compact_search_button_summary")) { onSettingsChange(settings.copy(compactSearchButton = it)) }
-                    SettingSwitch(language.t("keep_search_on_enter"), settings.keepSearchOnEnter, 4, 5, icon = Icons.Outlined.Search, supportingText = language.t("keep_search_on_enter_summary")) { onSettingsChange(settings.copy(keepSearchOnEnter = it)) }
+                    SettingSwitch(language.t("pill_navigation"), settings.pillNavigation, 3, 6, icon = Icons.Outlined.ViewCarousel, supportingText = language.t("pill_navigation_summary")) { onSettingsChange(settings.copy(pillNavigation = it)) }
+                    SettingSwitch(language.t("compact_search_button"), settings.compactSearchButton, 4, 6, icon = Icons.Outlined.Search, supportingText = language.t("compact_search_button_summary")) { onSettingsChange(settings.copy(compactSearchButton = it)) }
+                    SettingSwitch(language.t("keep_search_on_enter"), settings.keepSearchOnEnter, 5, 6, icon = Icons.Outlined.Search, supportingText = language.t("keep_search_on_enter_summary")) { onSettingsChange(settings.copy(keepSearchOnEnter = it)) }
                 }
             }
 

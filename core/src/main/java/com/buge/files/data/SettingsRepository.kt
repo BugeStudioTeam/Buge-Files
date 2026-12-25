@@ -40,6 +40,7 @@ class SettingsRepository(private val context: Context) {
         val alwaysShowCreateButton = booleanPreferencesKey("always_show_create_button")
         val showOperationMessages = booleanPreferencesKey("show_operation_messages")
         val compactSearchButton = booleanPreferencesKey("compact_search_button")
+        val pillNavigation = booleanPreferencesKey("pill_navigation")
         val defaultDestination = stringPreferencesKey("default_destination")
         val fabStyle = stringPreferencesKey("fab_style")
         val pureBlack = booleanPreferencesKey("pure_black")
@@ -86,6 +87,7 @@ class SettingsRepository(private val context: Context) {
             alwaysShowCreateButton = prefs[Keys.alwaysShowCreateButton] ?: false,
             showOperationMessages = prefs[Keys.showOperationMessages] ?: false,
             compactSearchButton = prefs[Keys.compactSearchButton] ?: false,
+            pillNavigation = prefs[Keys.pillNavigation] ?: false,
             defaultDestination = enumValue(prefs[Keys.defaultDestination], AppDestination.BROWSE),
             fabStyle = enumValue(prefs[Keys.fabStyle], FabStyle.EXTENDED),
             pureBlack = prefs[Keys.pureBlack] ?: false,
@@ -141,6 +143,7 @@ class SettingsRepository(private val context: Context) {
         prefs[Keys.alwaysShowCreateButton] = settings.alwaysShowCreateButton
         prefs[Keys.showOperationMessages] = settings.showOperationMessages
         prefs[Keys.compactSearchButton] = settings.compactSearchButton
+        prefs[Keys.pillNavigation] = settings.pillNavigation
         prefs[Keys.defaultDestination] = settings.defaultDestination.name
         prefs[Keys.fabStyle] = settings.fabStyle.name
         prefs[Keys.pureBlack] = settings.pureBlack

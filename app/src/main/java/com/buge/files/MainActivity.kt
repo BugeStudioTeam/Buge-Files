@@ -104,6 +104,7 @@ class MainActivity : ComponentActivity() {
                 onOpenWithPackage = ::openWithPackage,
                 onInstallApk = ::installApk,
                 onInstallApkWithProfiles = ::installApkWithProfiles,
+                onInstallApkFiles = ::installApkFiles,
                 onShareFiles = ::shareFiles,
                 pickOnly = selectMode,
                 saveIncoming = saveMode,
@@ -297,15 +298,44 @@ class MainActivity : ComponentActivity() {
         finish()
     }
 
-    private fun installApkWithProfiles(file: FileEntry, userIds: Set<Int>) {
+    private fun installApkFiles(files: List<FileEntry>) {
+        val apks = files.filter { !it.isDirectory && it.extension == "apk" }
+        if (apks.isEmpty()) {
+            Toast.makeText(this, "Select APK files to install", Toast.LENGTH_LONG).show()
+            return
+        }
+        val settings = viewModel.settings.value
+        if (!settings.installEnabled) {
+            Toast.makeText(this, "Enable app installer to install split APKs", Toast.LENGTH_LONG).show()
+            return
+        }
+        lifecycleScope.launch {
+            val profiles = appInstaller.listProfiles(settings)
+            if (profiles.size > 1) {
+                val currentUser = android.os.Process.myUid() / 100000
+                val defaultSelection = profiles.firstOrNull { it.id == currentUser }?.let { setOf(it.id) }
+                    ?: setOf(profiles.first().id)
+                viewModel.promptApkInstall(apks, profiles, defaultSelection)
+            } else {
+                installApkWithProfiles(apks, profiles.map { it.id }.toSet())
+            }
+        }
+    }
+
+    private fun installApkWithProfiles(files: List<FileEntry>, userIds: Set<Int>) {
+        val file = files.firstOrNull() ?: return
         val settings = viewModel.settings.value
         viewModel.dismissApkInstallPrompt()
         lifecycleScope.launch {
             viewModel.setInstalling(true)
             try {
                 Toast.makeText(this@MainActivity, "Installing…", Toast.LENGTH_SHORT).show()
-                val selection = if (file.extension == "apk") null else viewModel.apkSelectedPackages.takeIf { it.isNotEmpty() }
-                val result = appInstaller.install(file, settings, selection, userIds)
+                val selection = if (files.size == 1 && file.extension != "apk") viewModel.apkSelectedPackages.takeIf { it.isNotEmpty() } else null
+                val result = if (files.size > 1) {
+                    appInstaller.installApks(files, settings, userIds)
+                } else {
+                    appInstaller.install(file, settings, selection, userIds)
+                }
                 if (result.success) viewModel.markInstallCompleted(true)
                 if (!result.success) {
                     runCatching {
@@ -330,9 +360,9 @@ class MainActivity : ComponentActivity() {
                     val currentUser = android.os.Process.myUid() / 100000
                     val defaultSelection = profiles.firstOrNull { it.id == currentUser }?.let { setOf(it.id) }
                         ?: setOf(profiles.first().id)
-                    viewModel.promptApkInstall(file, profiles, defaultSelection)
+                    viewModel.promptApkInstall(listOf(file), profiles, defaultSelection)
                 } else {
-                    installApkWithProfiles(file, profiles.map { it.id }.toSet())
+                    installApkWithProfiles(listOf(file), profiles.map { it.id }.toSet())
                 }
             }
             return
