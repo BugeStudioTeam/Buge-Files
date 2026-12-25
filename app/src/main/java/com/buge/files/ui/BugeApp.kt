@@ -207,6 +207,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -226,7 +228,11 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -1140,6 +1146,33 @@ private fun CreateFabMenu(expanded: Boolean, language: AppLanguage, onToggle: ()
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BugeNavigationBar(destination: AppDestination, language: AppLanguage, showRecents: Boolean, onSelect: (AppDestination) -> Unit, modifier: Modifier = Modifier) {
+    val items = navigationItems(language, showRecents)
+    val rowCoordinates = remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val itemCoordinates = remember { mutableMapOf<String, LayoutCoordinates>() }
+    val itemBounds = remember { mutableStateMapOf<String, Rect>() }
+    var dragging by remember { mutableStateOf(false) }
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+    var hoveredDestination by remember { mutableStateOf<AppDestination?>(null) }
+
+    fun updateBounds() {
+        val row = rowCoordinates.value ?: return
+        if (!row.isAttached) return
+        itemCoordinates.forEach { (key, coords) ->
+            if (!coords.isAttached) return@forEach
+            val pos = row.localPositionOf(coords, Offset.Zero)
+            val rect = Rect(pos.x, pos.y, pos.x + coords.size.width, pos.y + coords.size.height)
+            if (itemBounds[key] != rect) itemBounds[key] = rect
+        }
+    }
+
+    val selectedRect = itemBounds[destination.name]
+    val targetRect = if (dragging) hoveredDestination?.let { itemBounds[it.name] } ?: selectedRect else selectedRect
+    val pillLeft by animateFloatAsState(targetRect?.left ?: 0f, spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioLowBouncy), label = "navPillLeft")
+    val pillTop by animateFloatAsState(targetRect?.top ?: 0f, spring(stiffness = Spring.StiffnessMediumLow), label = "navPillTop")
+    val pillWidth by animateFloatAsState(targetRect?.width ?: 0f, spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioLowBouncy), label = "navPillWidth")
+    val pillHeight by animateFloatAsState(targetRect?.height ?: 0f, spring(stiffness = Spring.StiffnessMediumLow), label = "navPillHeight")
+    val pillColor = MaterialTheme.colorScheme.primaryContainer
+
     Box(
         modifier = modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
@@ -1152,16 +1185,72 @@ private fun BugeNavigationBar(destination: AppDestination, language: AppLanguage
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onGloballyPositioned { rowCoordinates.value = it; updateBounds() }
+                    .drawBehind {
+                        if (pillWidth > 0.5f && pillHeight > 0.5f) {
+                            drawRoundRect(
+                                color = pillColor,
+                                topLeft = Offset(pillLeft, pillTop),
+                                size = Size(pillWidth, pillHeight),
+                                cornerRadius = CornerRadius(pillHeight / 2f, pillHeight / 2f)
+                            )
+                        }
+                    }
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                navigationItems(language, showRecents).forEach { item ->
+                items.forEach { item ->
+                    val selected = destination == item.first
+                    val hovered = dragging && hoveredDestination == item.first
+                    val dragModifier = if (selected) {
+                        Modifier.pointerInput(Unit) {
+                            detectHorizontalDragGestures(
+                                onDragStart = {
+                                    dragging = true
+                                    dragOffset = 0f
+                                    hoveredDestination = destination
+                                },
+                                onDragEnd = {
+                                    val target = hoveredDestination ?: destination
+                                    dragging = false
+                                    dragOffset = 0f
+                                    hoveredDestination = null
+                                    if (target != destination) onSelect(target)
+                                },
+                                onDragCancel = {
+                                    dragging = false
+                                    dragOffset = 0f
+                                    hoveredDestination = null
+                                }
+                            ) { change, dragAmount ->
+                                dragOffset += dragAmount
+                                change.consume()
+                                val selectedCenter = itemBounds[destination.name]?.center?.x
+                                if (selectedCenter != null) {
+                                    val fingerX = selectedCenter + dragOffset
+                                    hoveredDestination = items.minByOrNull { candidate ->
+                                        val center = itemBounds[candidate.first.name]?.center?.x ?: Float.MAX_VALUE
+                                        kotlin.math.abs(center - fingerX)
+                                    }?.first
+                                }
+                            }
+                        }
+                    } else Modifier
                     PillNavigationItem(
-                        selected = destination == item.first,
+                        selected = selected,
+                        hovered = hovered,
                         icon = item.second,
                         label = item.third,
-                        onClick = { onSelect(item.first) }
+                        onClick = { onSelect(item.first) },
+                        modifier = Modifier
+                            .onGloballyPositioned { coords ->
+                                itemCoordinates[item.first.name] = coords
+                                updateBounds()
+                            }
+                            .then(dragModifier)
                     )
                 }
             }
@@ -1170,16 +1259,12 @@ private fun BugeNavigationBar(destination: AppDestination, language: AppLanguage
 }
 
 @Composable
-private fun PillNavigationItem(selected: Boolean, icon: ImageVector, label: String, onClick: () -> Unit) {
+private fun PillNavigationItem(selected: Boolean, hovered: Boolean, icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val backgroundColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-        animationSpec = tween(220),
-        label = "pillNavBackground"
-    )
+    val covered = selected || hovered
     val contentColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+        targetValue = if (covered) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
         animationSpec = tween(220),
         label = "pillNavContent"
     )
@@ -1189,10 +1274,9 @@ private fun PillNavigationItem(selected: Boolean, icon: ImageVector, label: Stri
         label = "pillNavScale"
     )
     Row(
-        modifier = Modifier
+        modifier = modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(RoundedCornerShape(50))
-            .background(backgroundColor)
             .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
             .padding(horizontal = if (selected) 14.dp else 10.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
