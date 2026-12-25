@@ -362,7 +362,7 @@ class MainActivity : ComponentActivity() {
                         ?: setOf(profiles.first().id)
                     viewModel.promptApkInstall(listOf(file), profiles, defaultSelection)
                 } else {
-                    installApkWithProfiles(file, profiles.map { it.id }.toSet())
+                    installApkWithProfiles(listOf(file), profiles.map { it.id }.toSet())
                 }
             }
             return
