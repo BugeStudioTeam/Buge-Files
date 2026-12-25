@@ -149,6 +149,7 @@ import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Vibration
 import androidx.compose.material.icons.outlined.VideoFile
+import androidx.compose.material.icons.outlined.ViewCarousel
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CardDefaults
@@ -2602,7 +2603,7 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
                             )
                         )
                     }
-                    SettingSwitch(language.t("pill_navigation"), settings.pillNavigation, 3, 6, icon = Icons.Outlined.Storage, supportingText = language.t("pill_navigation_summary")) { onSettingsChange(settings.copy(pillNavigation = it)) }
+                    SettingSwitch(language.t("pill_navigation"), settings.pillNavigation, 3, 6, icon = Icons.Outlined.ViewCarousel, supportingText = language.t("pill_navigation_summary")) { onSettingsChange(settings.copy(pillNavigation = it)) }
                     SettingSwitch(language.t("compact_search_button"), settings.compactSearchButton, 4, 6, icon = Icons.Outlined.Search, supportingText = language.t("compact_search_button_summary")) { onSettingsChange(settings.copy(compactSearchButton = it)) }
                     SettingSwitch(language.t("keep_search_on_enter"), settings.keepSearchOnEnter, 5, 6, icon = Icons.Outlined.Search, supportingText = language.t("keep_search_on_enter_summary")) { onSettingsChange(settings.copy(keepSearchOnEnter = it)) }
                 }
