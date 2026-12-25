@@ -404,7 +404,7 @@ fun BugeApp(
     BugeTheme(settings) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxSize()) {
-                if (wide) {
+                if (wide && !settings.pillNavigation) {
                     BugeNavigationRail(
                         destination = viewModel.destination,
                         language = language,
@@ -502,7 +502,7 @@ fun BugeApp(
                         )
                     },
                     bottomBar = {
-                        if (!wide) BugeNavigationBar(viewModel.destination, language, settings.showRecents, viewModel::selectDestination, Modifier.zIndex(2f))
+                        if (!wide || settings.pillNavigation) BugeNavigationBar(viewModel.destination, language, settings.showRecents, viewModel::selectDestination, Modifier.zIndex(2f), settings.pillNavigation)
                     },
                     floatingActionButton = {
                         if (viewModel.destination == AppDestination.BROWSE && currentRoot != null && !viewModel.isSearching) {
@@ -1145,7 +1145,20 @@ private fun CreateFabMenu(expanded: Boolean, language: AppLanguage, onToggle: ()
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun BugeNavigationBar(destination: AppDestination, language: AppLanguage, showRecents: Boolean, onSelect: (AppDestination) -> Unit, modifier: Modifier = Modifier) {
+private fun BugeNavigationBar(destination: AppDestination, language: AppLanguage, showRecents: Boolean, onSelect: (AppDestination) -> Unit, modifier: Modifier = Modifier, pillStyle: Boolean = true) {
+    if (!pillStyle) {
+        NavigationBar(modifier = modifier) {
+            navigationItems(language, showRecents).forEach { item ->
+                NavigationBarItem(
+                    selected = destination == item.first,
+                    onClick = { onSelect(item.first) },
+                    icon = { Icon(item.second, null) },
+                    label = { Text(item.third, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, modifier = Modifier.basicMarquee()) }
+                )
+            }
+        }
+        return
+    }
     val items = navigationItems(language, showRecents)
     val rowCoordinates = remember { mutableStateOf<LayoutCoordinates?>(null) }
     val itemCoordinates = remember { mutableMapOf<String, LayoutCoordinates>() }
@@ -2563,7 +2576,7 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
                         summary = paneModeLabel(language, settings.paneMode),
                         icon = Icons.AutoMirrored.Outlined.CompareArrows,
                         index = 0,
-                        count = 5,
+                        count = 6,
                         onClick = { paneModeDialog = true }
                     )
                     SettingsActionCard(
@@ -2571,10 +2584,10 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
                         summary = defaultDestinationLabel(language, settings.defaultDestination),
                         icon = Icons.Outlined.Home,
                         index = 1,
-                        count = 5,
+                        count = 6,
                         onClick = { defaultPageDialog = true }
                     )
-                    SettingSwitch(language.t("show_recents"), settings.showRecents, 2, 5, icon = Icons.Outlined.FileOpen, supportingText = language.t("show_recents_summary")) { enabled ->
+                    SettingSwitch(language.t("show_recents"), settings.showRecents, 2, 6, icon = Icons.Outlined.FileOpen, supportingText = language.t("show_recents_summary")) { enabled ->
                         onSettingsChange(
                             settings.copy(
                                 showRecents = enabled,
@@ -2582,8 +2595,9 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
                             )
                         )
                     }
-                    SettingSwitch(language.t("compact_search_button"), settings.compactSearchButton, 3, 5, icon = Icons.Outlined.Search, supportingText = language.t("compact_search_button_summary")) { onSettingsChange(settings.copy(compactSearchButton = it)) }
-                    SettingSwitch(language.t("keep_search_on_enter"), settings.keepSearchOnEnter, 4, 5, icon = Icons.Outlined.Search, supportingText = language.t("keep_search_on_enter_summary")) { onSettingsChange(settings.copy(keepSearchOnEnter = it)) }
+                    SettingSwitch(language.t("pill_navigation"), settings.pillNavigation, 3, 6, icon = Icons.Outlined.Storage, supportingText = language.t("pill_navigation_summary")) { onSettingsChange(settings.copy(pillNavigation = it)) }
+                    SettingSwitch(language.t("compact_search_button"), settings.compactSearchButton, 4, 6, icon = Icons.Outlined.Search, supportingText = language.t("compact_search_button_summary")) { onSettingsChange(settings.copy(compactSearchButton = it)) }
+                    SettingSwitch(language.t("keep_search_on_enter"), settings.keepSearchOnEnter, 5, 6, icon = Icons.Outlined.Search, supportingText = language.t("keep_search_on_enter_summary")) { onSettingsChange(settings.copy(keepSearchOnEnter = it)) }
                 }
             }
 
