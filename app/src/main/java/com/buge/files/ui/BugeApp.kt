@@ -127,6 +127,7 @@ import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.InstallMobile
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.outlined.MoreVert
@@ -1074,6 +1075,7 @@ private fun BugeTopBar(
                     IconButton(onClick = onSelectAll) { Icon(Icons.Outlined.SelectAll, language.t("select_all")) }
                     IconButton(onClick = onCopy) { Icon(Icons.Outlined.ContentCopy, language.t("copy")) }
                     IconButton(onClick = onCut) { Icon(Icons.Outlined.ContentCut, language.t("cut")) }
+                    if (canInstallApks) IconButton(onClick = onInstallApks) { Icon(Icons.Outlined.InstallMobile, "Install together") }
                     IconButton(onClick = onDelete) { Icon(Icons.Outlined.DeleteOutline, language.t("delete")) }
                     Box {
                         IconButton(onClick = { selectionMenu = true }) { Icon(Icons.Outlined.MoreVert, language.t("details")) }
