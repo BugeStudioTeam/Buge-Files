@@ -191,6 +191,10 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         private set
     var editorFormat by mutableStateOf("Text")
         private set
+    var editorUndoStack by mutableStateOf<List<String>>(emptyList())
+        private set
+    var editorRedoStack by mutableStateOf<List<String>>(emptyList())
+        private set
     var archiveTarget by mutableStateOf<FileEntry?>(null)
         private set
     var archiveItems by mutableStateOf<List<ArchiveItem>>(emptyList())
@@ -1607,6 +1611,8 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         editorTarget = entry
         editorText = ""
         editorFormat = entry.detectedEditorFormat()
+        editorUndoStack = emptyList()
+        editorRedoStack = emptyList()
         editorLoading = true
         viewModelScope.launch {
             val local = if (needsMaterialize(entry)) materialize(entry) else entry
@@ -1624,12 +1630,34 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun updateEditorText(value: String) { editorText = value }
+    fun updateEditorText(value: String) {
+        if (value == editorText) return
+        editorUndoStack = (editorUndoStack + editorText).takeLast(100)
+        editorRedoStack = emptyList()
+        editorText = value
+    }
+
+    fun undoEditor() {
+        val previous = editorUndoStack.lastOrNull() ?: return
+        editorUndoStack = editorUndoStack.dropLast(1)
+        editorRedoStack = editorRedoStack + editorText
+        editorText = previous
+    }
+
+    fun redoEditor() {
+        val next = editorRedoStack.lastOrNull() ?: return
+        editorRedoStack = editorRedoStack.dropLast(1)
+        editorUndoStack = editorUndoStack + editorText
+        editorText = next
+    }
+
     fun updateEditorFormat(value: String) { editorFormat = value }
     fun dismissEditor() {
         editorTarget = null
         editorText = ""
         editorFormat = "Text"
+        editorUndoStack = emptyList()
+        editorRedoStack = emptyList()
         editorLoading = false
     }
 
