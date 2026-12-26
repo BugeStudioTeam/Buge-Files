@@ -4165,6 +4165,7 @@ private fun ImageViewerScreen(file: FileEntry, language: AppLanguage, position: 
     val targetHeight = with(density) { configuration.screenHeightDp.dp.roundToPx() }
     val imageLoader = remember(context) { ThumbnailLoader.get(context) }
     val entrySlide = remember { Animatable(0f) }
+    val swipeScope = rememberCoroutineScope()
     var dragOffsetX by remember(file.uri) { mutableFloatStateOf(0f) }
     var dragDirection by remember(file.uri) { mutableStateOf(0) }
     var suppressEntrySlide by remember { mutableStateOf(false) }
@@ -4252,25 +4253,31 @@ private fun ImageViewerScreen(file: FileEntry, language: AppLanguage, position: 
                                 val threshold = screenWidthPx * 0.22f
                                 when {
                                     dragOffsetX < -threshold && hasNext -> {
-                                        val anim = Animatable(dragOffsetX)
-                                        anim.animateTo(-screenWidthPx, tween(180)) { dragOffsetX = value }
-                                        suppressEntrySlide = true
-                                        onNext()
-                                        dragOffsetX = 0f
-                                        dragDirection = 0
+                                        val start = dragOffsetX
+                                        swipeScope.launch {
+                                            Animatable(start).animateTo(-screenWidthPx, tween(180)) { dragOffsetX = value }
+                                            suppressEntrySlide = true
+                                            onNext()
+                                            dragOffsetX = 0f
+                                            dragDirection = 0
+                                        }
                                     }
                                     dragOffsetX > threshold && hasPrevious -> {
-                                        val anim = Animatable(dragOffsetX)
-                                        anim.animateTo(screenWidthPx, tween(180)) { dragOffsetX = value }
-                                        suppressEntrySlide = true
-                                        onPrevious()
-                                        dragOffsetX = 0f
-                                        dragDirection = 0
+                                        val start = dragOffsetX
+                                        swipeScope.launch {
+                                            Animatable(start).animateTo(screenWidthPx, tween(180)) { dragOffsetX = value }
+                                            suppressEntrySlide = true
+                                            onPrevious()
+                                            dragOffsetX = 0f
+                                            dragDirection = 0
+                                        }
                                     }
                                     dragOffsetX != 0f -> {
-                                        val anim = Animatable(dragOffsetX)
-                                        anim.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy)) { dragOffsetX = value }
-                                        dragDirection = 0
+                                        val start = dragOffsetX
+                                        swipeScope.launch {
+                                            Animatable(start).animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy)) { dragOffsetX = value }
+                                            dragDirection = 0
+                                        }
                                     }
                                 }
                             }
