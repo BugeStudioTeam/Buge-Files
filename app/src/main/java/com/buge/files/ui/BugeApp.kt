@@ -83,6 +83,7 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.lazy.LazyColumn
@@ -505,12 +506,26 @@ fun BugeApp(
                         )
                     },
                     bottomBar = {
-                        if (!wide || settings.pillNavigation) BugeNavigationBar(viewModel.destination, language, settings.visibleDestinations, viewModel::selectDestination, Modifier.zIndex(2f), settings.pillNavigation)
+                        if (settings.pillNavigation) {
+                            Box(Modifier.fillMaxWidth().height(0.dp).wrapContentHeight(align = Alignment.Bottom, unbounded = true)) {
+                                BugeNavigationBar(
+                                    viewModel.destination,
+                                    language,
+                                    settings.visibleDestinations,
+                                    viewModel::selectDestination,
+                                    Modifier.align(Alignment.BottomCenter).zIndex(2f),
+                                    true
+                                )
+                            }
+                        } else if (!wide) {
+                            BugeNavigationBar(viewModel.destination, language, settings.visibleDestinations, viewModel::selectDestination, Modifier.zIndex(2f), false)
+                        }
                     },
                     floatingActionButton = {
                         if (viewModel.destination == AppDestination.BROWSE && currentRoot != null && !viewModel.isSearching) {
                             AnimatedVisibility(
                                 visible = createFabVisible,
+                                modifier = Modifier.padding(bottom = if (settings.pillNavigation) 84.dp else 0.dp),
                                 enter = slideInVertically(animationSpec = tween(180), initialOffsetY = { it }),
                                 exit = slideOutVertically(animationSpec = tween(140), targetOffsetY = { it })
                             ) {
@@ -575,6 +590,7 @@ fun BugeApp(
                                         compactSearch = settings.compactSearchButton,
                                         compactSearchExpanded = compactSearchExpanded,
                                         onCompactSearchExpandedChange = { compactSearchExpanded = it },
+                                        bottomOverlayPadding = if (settings.pillNavigation) 88.dp else 0.dp,
                                         activeTask = activeTask,
                                         taskCount = tasks.size,
                                         selection = viewModel.selection,
@@ -623,6 +639,7 @@ fun BugeApp(
                                         compactSearch = settings.compactSearchButton,
                                         compactSearchExpanded = compactSearchExpanded,
                                         onCompactSearchExpandedChange = { compactSearchExpanded = it },
+                                        bottomOverlayPadding = if (settings.pillNavigation) 88.dp else 0.dp,
                                         activeTask = activeTask,
                                         taskCount = tasks.size,
                                         selection = viewModel.secondarySelection,
@@ -679,16 +696,19 @@ fun BugeApp(
                             }
                             AppDestination.RECENTS -> RecentsScreen(
                                 modifier = Modifier.padding(padding), language = language, items = viewModel.recents, compact = settings.compactMode,
+                                bottomInset = if (settings.pillNavigation) 88.dp else 0.dp,
                                 onOpen = { if (pickOnly) onOpenFile(it) else viewModel.openEntry(it, onOpenFile) }, onInfo = viewModel::showInfo
                             )
                             AppDestination.FAVORITES -> FavoritesScreen(
                                 modifier = Modifier.padding(padding), language = language, items = bookmarks, fileFavorites = fileFavorites, compact = settings.compactMode,
+                                bottomInset = if (settings.pillNavigation) 88.dp else 0.dp,
                                 onOpen = viewModel::openBookmark, onRemove = viewModel::toggleBookmark,
                                 onOpenFile = { favorite -> viewModel.openEntry(FileEntry(favorite.uri, favorite.label, null, false, 0L, 0L), onOpenFile) },
                                 onRemoveFile = viewModel::toggleFileFavorite
                             )
                             AppDestination.STORAGE -> StorageScreen(
                                 modifier = Modifier.padding(padding), language = language,
+                                bottomInset = if (settings.pillNavigation) 88.dp else 0.dp,
                                 root = if (dualPaneActive && viewModel.secondaryActive) secondaryRoot else currentRoot,
                                 data = storage,
                                 loading = viewModel.isStorageLoading, onRequestFolder = onRequestFolder,
@@ -708,6 +728,7 @@ fun BugeApp(
                             )
                             AppDestination.SETTINGS -> SettingsScreen(
                                 modifier = Modifier.padding(padding), language = language, settings = settings,
+                                bottomInset = if (settings.pillNavigation) 88.dp else 0.dp,
                                 rootAvailable = rootAvailable, shizukuAvailable = shizukuAvailable, shizukuPermission = shizukuPermission,
                                 onSettingsChange = viewModel::updateSettings, onCheckForUpdates = viewModel::checkForUpdates,
                                 onRequestShizuku = viewModel::requestShizukuPermission
@@ -719,7 +740,7 @@ fun BugeApp(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(padding)
-                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = if (settings.pillNavigation) 88.dp else 12.dp)
                             .fillMaxWidth()
                             .pointerInput(Unit) {
                                 detectHorizontalDragGestures(
@@ -1344,7 +1365,7 @@ private fun PillNavigationItem(selected: Boolean, hovered: Boolean, icon: ImageV
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Icon(icon, contentDescription = label, tint = contentColor, modifier = Modifier.size(23.dp))
+        Icon(icon, contentDescription = label, tint = contentColor, modifier = Modifier.size(24.dp))
         AnimatedVisibility(
             visible = selected,
             enter = expandHorizontally(
@@ -1358,7 +1379,7 @@ private fun PillNavigationItem(selected: Boolean, hovered: Boolean, icon: ImageV
         ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelLarge,
                 color = contentColor,
                 maxLines = 1,
                 softWrap = false,
@@ -1479,7 +1500,7 @@ private suspend fun AwaitPointerEventScope.awaitLongPressIgnoringConsumption(poi
 @Composable
 private fun BrowseScreen(
     viewModel: BugeViewModel, modifier: Modifier, language: AppLanguage, root: RootLocation?, directStorageAvailable: Boolean, path: List<RootLocation>, entries: List<FileEntry>,
-    searchActive: Boolean, searchPath: String?, isLoading: Boolean, viewMode: ViewMode, compact: Boolean, showThumbnails: Boolean, showParentItem: Boolean, compactSearch: Boolean, compactSearchExpanded: Boolean, onCompactSearchExpandedChange: (Boolean) -> Unit, activeTask: FileTask?, taskCount: Int, isBookmarked: Boolean, collapseOnSearch: Boolean,
+    searchActive: Boolean, searchPath: String?, isLoading: Boolean, viewMode: ViewMode, compact: Boolean, showThumbnails: Boolean, showParentItem: Boolean, compactSearch: Boolean, compactSearchExpanded: Boolean, onCompactSearchExpandedChange: (Boolean) -> Unit, bottomOverlayPadding: Dp = 0.dp, activeTask: FileTask?, taskCount: Int, isBookmarked: Boolean, collapseOnSearch: Boolean,
     selection: Set<Uri>, onSelectionChange: (Set<Uri>) -> Unit,
     onRequestFolder: () -> Unit, onRequestDirectStorage: () -> Unit, selectionActive: Boolean, onOpenDirectory: (FileEntry) -> Unit, onOpenFile: (FileEntry) -> Unit,
     onToggleSelection: (FileEntry) -> Unit, isSelected: (FileEntry) -> Boolean, onInfo: (FileEntry) -> Unit,
@@ -1802,7 +1823,7 @@ private fun BrowseScreen(
                             if (entry.isDirectory) onOpenDirectory(entry) else onOpenFile(entry)
                         }
                         if (viewMode == ViewMode.LIST) {
-                            LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 8.dp)) {
+                            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = bottomOverlayPadding), verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 8.dp)) {
                                 if (isLoading) {
                                     item { SearchLoadingState(language, searchPath) }
                                 } else if (entries.isEmpty()) {
@@ -1925,7 +1946,7 @@ private fun BrowseScreen(
             if (entries.isEmpty() && !isLoading) EmptyFolder(language, searchActive)
             if (viewMode == ViewMode.LIST) {
                 PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = onPullRefresh, modifier = Modifier.weight(1f)) {
-                    LazyColumn(state = listState, modifier = Modifier.fillMaxSize().then(listDragSelectModifier), contentPadding = PaddingValues(horizontal = if (compact) 8.dp else 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 8.dp)) {
+                    LazyColumn(state = listState, modifier = Modifier.fillMaxSize().then(listDragSelectModifier), contentPadding = PaddingValues(start = if (compact) 8.dp else 16.dp, end = if (compact) 8.dp else 16.dp, top = 4.dp, bottom = 4.dp + bottomOverlayPadding), verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 8.dp)) {
                         items(entries, key = { it.uri.toString() }) { entry ->
                             FileListItem(entry, language, compact, isSelected(entry), selectionActive, openDirectoryFromMain, openFileFromMain, onToggleSelection, onInfo, showThumbnails = showThumbnails, thumbnailSource = viewModel::thumbnailSource, onNeedThumbnail = viewModel::loadThumbnail, thumbnailVersion = viewModel.thumbnailVersion, highlighted = highlightUri == entry.uri)
                         }
@@ -1933,7 +1954,7 @@ private fun BrowseScreen(
                 }
             } else {
                 PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = onPullRefresh, modifier = Modifier.weight(1f)) {
-                    LazyVerticalGrid(state = gridState, columns = GridCells.Adaptive(if (compact) 110.dp else 145.dp), contentPadding = PaddingValues(horizontal = if (compact) 8.dp else 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp), modifier = Modifier.fillMaxSize().then(gridDragSelectModifier)) {
+                    LazyVerticalGrid(state = gridState, columns = GridCells.Adaptive(if (compact) 110.dp else 145.dp), contentPadding = PaddingValues(start = if (compact) 8.dp else 16.dp, end = if (compact) 8.dp else 16.dp, top = 4.dp, bottom = 4.dp + bottomOverlayPadding), horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp), modifier = Modifier.fillMaxSize().then(gridDragSelectModifier)) {
                         items(entries, key = { it.uri.toString() }) { entry ->
                             FileGridItem(entry, language, isSelected(entry), selectionActive, openDirectoryFromMain, openFileFromMain, onToggleSelection, onInfo, showThumbnails = showThumbnails, thumbnailSource = viewModel::thumbnailSource, onNeedThumbnail = viewModel::loadThumbnail, thumbnailVersion = viewModel.thumbnailVersion, highlighted = highlightUri == entry.uri)
                         }
@@ -2199,11 +2220,11 @@ private fun loadAudioArtwork(context: Context, entry: FileEntry, file: File?): a
 }.getOrNull()
 
 @Composable
-private fun RecentsScreen(modifier: Modifier, language: AppLanguage, items: List<FileEntry>, compact: Boolean, onOpen: (FileEntry) -> Unit, onInfo: (FileEntry) -> Unit) {
+private fun RecentsScreen(modifier: Modifier, language: AppLanguage, items: List<FileEntry>, compact: Boolean, bottomInset: Dp = 0.dp, onOpen: (FileEntry) -> Unit, onInfo: (FileEntry) -> Unit) {
     if (items.isEmpty()) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Column(horizontalAlignment = Alignment.CenterHorizontally) { Icon(Icons.Outlined.FileOpen, null, modifier = Modifier.size(54.dp), tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.height(14.dp)); Text(language.t("recent_empty"), style = MaterialTheme.typography.headlineSmall); Text(language.t("recent_sub"), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp)) } }
     } else {
-        LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp + bottomInset), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item { Text(language.t("recents"), style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(bottom = 6.dp)) }
             items(items, key = { it.uri.toString() }) { FileListItem(it, language, compact, false, false, {}, onOpen, {}, onInfo) }
         }
@@ -2212,7 +2233,7 @@ private fun RecentsScreen(modifier: Modifier, language: AppLanguage, items: List
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FavoritesScreen(modifier: Modifier, language: AppLanguage, items: List<RootLocation>, fileFavorites: List<RootLocation>, compact: Boolean, onOpen: (RootLocation) -> Unit, onRemove: (RootLocation) -> Unit, onOpenFile: (RootLocation) -> Unit, onRemoveFile: (RootLocation) -> Unit) {
+private fun FavoritesScreen(modifier: Modifier, language: AppLanguage, items: List<RootLocation>, fileFavorites: List<RootLocation>, compact: Boolean, bottomInset: Dp = 0.dp, onOpen: (RootLocation) -> Unit, onRemove: (RootLocation) -> Unit, onOpenFile: (RootLocation) -> Unit, onRemoveFile: (RootLocation) -> Unit) {
     var pendingFavorite by remember { mutableStateOf<Pair<RootLocation, Boolean>?>(null) }
     pendingFavorite?.let { (favorite, isFile) ->
         AlertDialog(
@@ -2242,7 +2263,7 @@ private fun FavoritesScreen(modifier: Modifier, language: AppLanguage, items: Li
             }
         }
     } else {
-        LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp + bottomInset), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item { Text(language.t("favorites"), style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(bottom = 6.dp)) }
             items(items, key = { it.uri.toString() }) { item ->
                 val itemShape = RoundedCornerShape(if (compact) 14.dp else 20.dp)
@@ -2275,6 +2296,7 @@ private fun FavoritesScreen(modifier: Modifier, language: AppLanguage, items: Li
 private fun StorageScreen(
     modifier: Modifier,
     language: AppLanguage,
+    bottomInset: Dp = 0.dp,
     root: RootLocation?,
     data: StorageBreakdown,
     loading: Boolean,
@@ -2307,7 +2329,7 @@ private fun StorageScreen(
         StorageCategory(language.t("other"), data.other, data.otherFiles, Color(0xFF8BC34A), Icons.Outlined.FileOpen)
     )
     val visibleCategories = categories.filter { it.value > 0L || it.count > 0 }
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 16.dp, bottom = 16.dp + bottomInset), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -2578,7 +2600,7 @@ private fun UpdateCheckDialog(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: AppSettings, rootAvailable: Boolean, shizukuAvailable: Boolean, shizukuPermission: Boolean, onSettingsChange: (AppSettings) -> Unit, onCheckForUpdates: () -> Unit, onRequestShizuku: () -> Unit) {
+private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: AppSettings, bottomInset: Dp = 0.dp, rootAvailable: Boolean, shizukuAvailable: Boolean, shizukuPermission: Boolean, onSettingsChange: (AppSettings) -> Unit, onCheckForUpdates: () -> Unit, onRequestShizuku: () -> Unit) {
     var appearanceDialog by remember { mutableStateOf<AppearanceDialog?>(null) }
     var rootCommandDialog by remember { mutableStateOf(false) }
     var installMethodDialog by remember { mutableStateOf(false) }
@@ -2590,7 +2612,7 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
     var showAboutDialog by remember { mutableStateOf(false) }
 
     Box(modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 20.dp, bottom = 20.dp + bottomInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item { Text(language.t("settings"), style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(bottom = 4.dp)) }
 
             item { SettingsSection(language.t("appearance")) }
