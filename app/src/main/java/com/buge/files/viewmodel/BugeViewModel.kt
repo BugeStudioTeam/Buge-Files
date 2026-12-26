@@ -281,9 +281,9 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 sortOption = newSettings.sortOption
                 ascending = newSettings.sortAscending
-                if (!newSettings.showRecents) {
-                    recentItems.clear()
-                    if (destination == AppDestination.RECENTS) destination = AppDestination.BROWSE
+                if (!newSettings.showRecents) recentItems.clear()
+                if (destination != AppDestination.BROWSE && destination != AppDestination.SETTINGS && destination !in newSettings.visibleDestinations) {
+                    destination = AppDestination.BROWSE
                 }
                 updateVisibleRoots()
                 if (!startupApplied) {
@@ -481,10 +481,15 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         return root.takeIf { accessible }?.let { RootLocation(Uri.fromFile(it), "Internal storage") }
     }
     private fun applyStartupPath(settings: AppSettings) {
-        val requested = if (settings.defaultDestination == AppDestination.RECENTS && !settings.showRecents) {
+        val defaultDestination = settings.defaultDestination
+        val requested = if (
+            defaultDestination != AppDestination.BROWSE &&
+            defaultDestination != AppDestination.SETTINGS &&
+            defaultDestination !in settings.visibleDestinations
+        ) {
             AppDestination.BROWSE
         } else {
-            settings.defaultDestination
+            defaultDestination
         }
         if (requested != AppDestination.BROWSE) {
             destination = requested
