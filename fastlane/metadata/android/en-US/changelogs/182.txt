@@ -1,0 +1,45 @@
+**3.90.101**
+
+**Added**
+- Rewrote text editor
+- Added highlighted search button
+- Reorganized all settings options and groups
+- Added category capability for storage selection list
+- Added navigation bar customization
+- Added pill navigation
+- Added search box hide functionality
+- Added APKS, XAPK, and APKM support
+- Added multi-APK merge installation
+- Added install to specified work profile
+- Added default page setting
+- Added ultra-detailed attribute content
+- Added external device access to private directories
+- Added image swipe functionality
+- Added hide toast message capability
+- Added video playback functionality
+- Added setting to keep the "+" button always visible
+
+**Removed**
+- Removed hide recents setting option
+
+**Fixes**
+- Fixed attribute box being too tall and brought it under control
+- Fixed internal storage requiring "Refresh list" click for copied files to appear
+- Fixed files disappearing after renaming .nomedia
+- Fixed "Copied" and "Deleted" toast bars positioned too high; moved to bottom
+- Fixed image preview interface buttons not working
+- Fixed text editor unable to scroll category box
+- Fixed layout issues caused by text editor rotation
+- Fixed history restoration issues caused by text editor rotation
+
+**Optimizations**
+- Improved pill navigation style and appearance
+
+**Contributors of this version:**
+- Viktor_Orban_67
+- @TobiasBBesemer
+- @brucetheelephant
+- @Eziscar
+- @cynex1068
+- @danielytbr-mc
+- @koko258369

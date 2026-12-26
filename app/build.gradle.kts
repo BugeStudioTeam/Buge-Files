@@ -27,8 +27,8 @@ android {
         applicationId = "com.buge.files"
         minSdk = 26
         targetSdk = 37
-        versionCode = 155
-        versionName = "3.72.92"
+        versionCode = 182
+        versionName = "3.90.101"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
