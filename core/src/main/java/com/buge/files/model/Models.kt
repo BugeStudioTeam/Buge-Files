@@ -170,7 +170,7 @@ data class AppSettings(
     val allowDowngrade: Boolean = true,
     val allowTestPackages: Boolean = false,
     val installAllUsers: Boolean = false,
-    val showRecents: Boolean = true,
+    val visibleDestinations: Set<AppDestination> = AppDestination.entries.toSet(),
     val alwaysShowCreateButton: Boolean = false,
     val showOperationMessages: Boolean = false,
     val compactSearchButton: Boolean = false,
@@ -191,7 +191,8 @@ data class AppSettings(
     val dualRightPath: List<RootLocation> = emptyList(),
     val swipeLeftPath: List<RootLocation> = emptyList(),
     val swipeRightPath: List<RootLocation> = emptyList()
-) {
+ ) {
+    val showRecents: Boolean get() = AppDestination.RECENTS in visibleDestinations
     val dualPane: Boolean get() = paneMode != PaneMode.DEFAULT
     val swipePane: Boolean get() = paneMode == PaneMode.SWIPE
 }
