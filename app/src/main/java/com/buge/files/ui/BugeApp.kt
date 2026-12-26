@@ -281,6 +281,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.ImageLoader
 import coil.compose.AsyncImage
 import coil.decode.VideoFrameDecoder
+import coil.request.ImageRequest
 import me.zhanghai.android.appiconloader.AppIconLoader
 import java.io.File
 import kotlinx.coroutines.flow.collectLatest
@@ -1000,6 +1001,7 @@ fun BugeApp(
                 language = language,
                 position = viewModel.imageIndex,
                 count = viewModel.imageSiblings.size,
+                siblings = viewModel.imageSiblings,
                 direction = viewModel.imageDirection,
                 onPrevious = { viewModel.showAdjacentImage(-1) },
                 onNext = { viewModel.showAdjacentImage(1) },
@@ -4150,14 +4152,37 @@ private fun buildGutterText(layout: TextLayoutResult, content: String): String {
 }
 
 @Composable
-private fun ImageViewerScreen(file: FileEntry, language: AppLanguage, position: Int, count: Int, direction: Int, onPrevious: () -> Unit, onNext: () -> Unit, onShare: () -> Unit, onDismiss: () -> Unit) {
+private fun ImageViewerScreen(file: FileEntry, language: AppLanguage, position: Int, count: Int, siblings: List<FileEntry>, direction: Int, onPrevious: () -> Unit, onNext: () -> Unit, onShare: () -> Unit, onDismiss: () -> Unit) {
     var scale by remember(file.uri) { mutableStateOf(1f) }
     var offset by remember(file.uri) { mutableStateOf(Offset.Zero) }
     val hasPrevious = position > 0
     val hasNext = position >= 0 && position + 1 < count
+    val context = LocalContext.current
     val density = LocalDensity.current
-    val screenWidthPx = with(density) { LocalConfiguration.current.screenWidthDp.dp.toPx() }
+    val configuration = LocalConfiguration.current
+    val screenWidthPx = with(density) { configuration.screenWidthDp.dp.toPx() }
+    val targetWidth = with(density) { configuration.screenWidthDp.dp.roundToPx() }
+    val targetHeight = with(density) { configuration.screenHeightDp.dp.roundToPx() }
+    val imageLoader = remember(context) { ThumbnailLoader.get(context) }
     val entrySlide = remember { Animatable(0f) }
+    LaunchedEffect(siblings, position, targetWidth, targetHeight) {
+        listOf(position - 1, position + 1).forEach { index ->
+            val entry = siblings.getOrNull(index) ?: return@forEach
+            if (entry.isDirectory || !entry.isSafeImagePreview()) return@forEach
+            imageLoader.enqueue(
+                ImageRequest.Builder(context)
+                    .data(entry.uri)
+                    .size(targetWidth, targetHeight)
+                    .build()
+            )
+        }
+    }
+    val imageRequest = remember(file.uri, targetWidth, targetHeight) {
+        ImageRequest.Builder(context)
+            .data(file.uri)
+            .size(targetWidth, targetHeight)
+            .build()
+    }
     LaunchedEffect(file.uri, direction) {
         if (direction == 0) {
             entrySlide.snapTo(0f)
@@ -4170,7 +4195,8 @@ private fun ImageViewerScreen(file: FileEntry, language: AppLanguage, position: 
         Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF0E0D10)) {
             Box(Modifier.fillMaxSize()) {
                 AsyncImage(
-                    model = file.uri,
+                    model = imageRequest,
+                    imageLoader = imageLoader,
                     contentDescription = file.name,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize().pointerInput(file.uri) {
