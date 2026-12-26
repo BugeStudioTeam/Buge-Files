@@ -37,6 +37,7 @@ class SettingsRepository(private val context: Context) {
         val allowTestPackages = booleanPreferencesKey("allow_test_packages")
         val installAllUsers = booleanPreferencesKey("install_all_users")
         val showRecents = booleanPreferencesKey("show_recents")
+        val visibleDestinations = stringSetPreferencesKey("visible_destinations")
         val alwaysShowCreateButton = booleanPreferencesKey("always_show_create_button")
         val showOperationMessages = booleanPreferencesKey("show_operation_messages")
         val compactSearchButton = booleanPreferencesKey("compact_search_button")
@@ -83,7 +84,7 @@ class SettingsRepository(private val context: Context) {
             allowDowngrade = prefs[Keys.allowDowngrade] ?: true,
             allowTestPackages = prefs[Keys.allowTestPackages] ?: false,
             installAllUsers = prefs[Keys.installAllUsers] ?: false,
-            showRecents = prefs[Keys.showRecents] ?: true,
+            visibleDestinations = decodeDestinations(prefs[Keys.visibleDestinations], prefs[Keys.showRecents]),
             alwaysShowCreateButton = prefs[Keys.alwaysShowCreateButton] ?: false,
             showOperationMessages = prefs[Keys.showOperationMessages] ?: false,
             compactSearchButton = prefs[Keys.compactSearchButton] ?: false,
@@ -140,6 +141,7 @@ class SettingsRepository(private val context: Context) {
         prefs[Keys.allowTestPackages] = settings.allowTestPackages
         prefs[Keys.installAllUsers] = settings.installAllUsers
         prefs[Keys.showRecents] = settings.showRecents
+        prefs[Keys.visibleDestinations] = settings.visibleDestinations.map { it.name }.toSet()
         prefs[Keys.alwaysShowCreateButton] = settings.alwaysShowCreateButton
         prefs[Keys.showOperationMessages] = settings.showOperationMessages
         prefs[Keys.compactSearchButton] = settings.compactSearchButton
@@ -185,6 +187,18 @@ class SettingsRepository(private val context: Context) {
         val encoded = encodeLocation(location)
         val contains = existing.any { decodeLocation(it)?.uri == location.uri }
         prefs[Keys.fileFavorites] = if (contains) existing.filterNot { decodeLocation(it)?.uri == location.uri }.toSet() else existing + encoded
+    }
+
+    private fun decodeDestinations(encoded: Set<String>?, legacyShowRecents: Boolean?): Set<AppDestination> {
+        if (encoded == null) {
+            return if (legacyShowRecents == false) {
+                AppDestination.entries.toSet() - AppDestination.RECENTS
+            } else {
+                AppDestination.entries.toSet()
+            }
+        }
+        val selected = encoded.mapNotNull { name -> runCatching { AppDestination.valueOf(name) }.getOrNull() }.toSet()
+        return selected + setOf(AppDestination.BROWSE, AppDestination.SETTINGS)
     }
 
     private inline fun <reified T : Enum<T>> enumValue(value: String?, default: T): T =
