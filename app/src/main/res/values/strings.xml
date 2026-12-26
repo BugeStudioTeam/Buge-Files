@@ -95,6 +95,7 @@
     <string name="behavior">Behavior</string>
     <string name="navigation">Navigation</string>
     <string name="pill_navigation">Pill navigation</string>
+    <string name="navigation_bar">Navigation bar</string>
     <string name="pill_navigation_summary">Use the floating pill style navigation bar</string>
     <string name="file_list">File list</string>
     <string name="controls">Controls</string>
