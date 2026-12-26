@@ -84,6 +84,7 @@
     <string name="behavior">行为</string>
     <string name="navigation">导航</string>
     <string name="pill_navigation">胶囊导航</string>
+    <string name="navigation_bar">导航栏选项</string>
     <string name="pill_navigation_summary">使用悬浮胶囊风格导航栏</string>
     <string name="file_list">文件列表</string>
     <string name="controls">控件与反馈</string>
