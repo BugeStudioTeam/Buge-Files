@@ -311,14 +311,10 @@ class MainActivity : ComponentActivity() {
         }
         lifecycleScope.launch {
             val profiles = appInstaller.listProfiles(settings)
-            if (profiles.size > 1) {
-                val currentUser = android.os.Process.myUid() / 100000
-                val defaultSelection = profiles.firstOrNull { it.id == currentUser }?.let { setOf(it.id) }
-                    ?: setOf(profiles.first().id)
-                viewModel.promptApkInstall(apks, profiles, defaultSelection)
-            } else {
-                installApkWithProfiles(apks, profiles.map { it.id }.toSet())
-            }
+            val currentUser = android.os.Process.myUid() / 100000
+            val defaultSelection = profiles.firstOrNull { it.id == currentUser }?.let { setOf(it.id) }
+                ?: profiles.firstOrNull()?.let { setOf(it.id) }.orEmpty()
+            viewModel.promptApkInstall(apks, profiles, defaultSelection)
         }
     }
 
