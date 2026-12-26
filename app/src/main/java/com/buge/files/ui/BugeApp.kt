@@ -4165,6 +4165,22 @@ private fun ImageViewerScreen(file: FileEntry, language: AppLanguage, position: 
     val targetHeight = with(density) { configuration.screenHeightDp.dp.roundToPx() }
     val imageLoader = remember(context) { ThumbnailLoader.get(context) }
     val entrySlide = remember { Animatable(0f) }
+    var dragOffsetX by remember(file.uri) { mutableFloatStateOf(0f) }
+    var dragDirection by remember(file.uri) { mutableStateOf(0) }
+    var suppressEntrySlide by remember { mutableStateOf(false) }
+    val adjacentEntry = when {
+        dragDirection > 0 -> siblings.getOrNull(position - 1)
+        dragDirection < 0 -> siblings.getOrNull(position + 1)
+        else -> null
+    }?.takeIf { !it.isDirectory && it.isSafeImagePreview() }
+    val adjacentRequest = remember(adjacentEntry?.uri, targetWidth, targetHeight) {
+        adjacentEntry?.let { entry ->
+            ImageRequest.Builder(context)
+                .data(entry.uri)
+                .size(targetWidth, targetHeight)
+                .build()
+        }
+    }
     LaunchedEffect(siblings, position, targetWidth, targetHeight) {
         listOf(position - 1, position + 1).forEach { index ->
             val entry = siblings.getOrNull(index) ?: return@forEach
@@ -4184,7 +4200,10 @@ private fun ImageViewerScreen(file: FileEntry, language: AppLanguage, position: 
             .build()
     }
     LaunchedEffect(file.uri, direction) {
-        if (direction == 0) {
+        if (suppressEntrySlide) {
+            suppressEntrySlide = false
+            entrySlide.snapTo(0f)
+        } else if (direction == 0) {
             entrySlide.snapTo(0f)
         } else {
             entrySlide.snapTo(if (direction > 0) screenWidthPx * 0.32f else -screenWidthPx * 0.32f)
@@ -4194,15 +4213,10 @@ private fun ImageViewerScreen(file: FileEntry, language: AppLanguage, position: 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF0E0D10)) {
             Box(Modifier.fillMaxSize()) {
-                AsyncImage(
-                    model = imageRequest,
-                    imageLoader = imageLoader,
-                    contentDescription = file.name,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize().pointerInput(file.uri) {
+                Box(
+                    modifier = Modifier.fillMaxSize().pointerInput(file.uri, position, count, screenWidthPx) {
                         awaitEachGesture {
                             awaitFirstDown(requireUnconsumed = false)
-                            var totalPan = Offset.Zero
                             var zoomed = false
                             var pressed = true
                             while (pressed) {
@@ -4211,25 +4225,82 @@ private fun ImageViewerScreen(file: FileEntry, language: AppLanguage, position: 
                                 val pan = event.calculatePan()
                                 if (event.changes.size > 1 || zoom != 1f) {
                                     zoomed = true
+                                    dragOffsetX = 0f
+                                    dragDirection = 0
                                     val newScale = (scale * zoom).coerceIn(1f, 5f)
                                     scale = newScale
                                     offset = if (newScale <= 1f) Offset.Zero else offset + pan
                                 } else if (scale > 1f) {
                                     offset += pan
                                 } else {
-                                    totalPan += pan
+                                    val proposed = dragOffsetX + pan.x
+                                    dragOffsetX = when {
+                                        proposed > 0f && !hasPrevious -> 0f
+                                        proposed < 0f && !hasNext -> 0f
+                                        else -> proposed.coerceIn(-screenWidthPx, screenWidthPx)
+                                    }
+                                    dragDirection = when {
+                                        dragOffsetX > 4f -> 1
+                                        dragOffsetX < -4f -> -1
+                                        else -> 0
+                                    }
                                 }
                                 event.changes.forEach { it.consume() }
                                 pressed = event.changes.any { it.pressed }
                             }
                             if (!zoomed && scale <= 1f) {
-                                val threshold = 72.dp.toPx()
-                                if (totalPan.x < -threshold) onNext()
-                                else if (totalPan.x > threshold) onPrevious()
+                                val threshold = screenWidthPx * 0.22f
+                                when {
+                                    dragOffsetX < -threshold && hasNext -> {
+                                        val anim = Animatable(dragOffsetX)
+                                        anim.animateTo(-screenWidthPx, tween(180)) { dragOffsetX = value }
+                                        suppressEntrySlide = true
+                                        onNext()
+                                        dragOffsetX = 0f
+                                        dragDirection = 0
+                                    }
+                                    dragOffsetX > threshold && hasPrevious -> {
+                                        val anim = Animatable(dragOffsetX)
+                                        anim.animateTo(screenWidthPx, tween(180)) { dragOffsetX = value }
+                                        suppressEntrySlide = true
+                                        onPrevious()
+                                        dragOffsetX = 0f
+                                        dragDirection = 0
+                                    }
+                                    dragOffsetX != 0f -> {
+                                        val anim = Animatable(dragOffsetX)
+                                        anim.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy)) { dragOffsetX = value }
+                                        dragDirection = 0
+                                    }
+                                }
                             }
                         }
-                    }.graphicsLayer(scaleX = scale, scaleY = scale, translationX = offset.x + entrySlide.value, translationY = offset.y)
-                )
+                    }
+                ) {
+                    adjacentRequest?.let { request ->
+                        AsyncImage(
+                            model = request,
+                            imageLoader = imageLoader,
+                            contentDescription = null,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize().graphicsLayer {
+                                translationX = dragOffsetX + if (dragDirection > 0) -screenWidthPx else screenWidthPx
+                            }
+                        )
+                    }
+                    AsyncImage(
+                        model = imageRequest,
+                        imageLoader = imageLoader,
+                        contentDescription = file.name,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize().graphicsLayer(
+                            scaleX = scale,
+                            scaleY = scale,
+                            translationX = offset.x + entrySlide.value + dragOffsetX,
+                            translationY = offset.y
+                        )
+                    )
+                }
                 IconButton(
                     onClick = onPrevious,
                     enabled = hasPrevious,
