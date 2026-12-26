@@ -216,6 +216,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.Alignment
@@ -410,7 +411,7 @@ fun BugeApp(
                     BugeNavigationRail(
                         destination = viewModel.destination,
                         language = language,
-                        showRecents = settings.showRecents,
+                        visibleDestinations = settings.visibleDestinations,
                         onSelect = viewModel::selectDestination
                     )
                 }
@@ -504,7 +505,7 @@ fun BugeApp(
                         )
                     },
                     bottomBar = {
-                        if (!wide || settings.pillNavigation) BugeNavigationBar(viewModel.destination, language, settings.showRecents, viewModel::selectDestination, Modifier.zIndex(2f), settings.pillNavigation)
+                        if (!wide || settings.pillNavigation) BugeNavigationBar(viewModel.destination, language, settings.visibleDestinations, viewModel::selectDestination, Modifier.zIndex(2f), settings.pillNavigation)
                     },
                     floatingActionButton = {
                         if (viewModel.destination == AppDestination.BROWSE && currentRoot != null && !viewModel.isSearching) {
@@ -900,9 +901,17 @@ fun BugeApp(
             var selectedProfileIds by remember(prompt) { mutableStateOf(prompt.selected) }
             AlertDialog(
                 onDismissRequest = viewModel::dismissApkInstallPrompt,
-                title = { Text("Install to profiles") },
+                title = { Text(if (prompt.files.size > 1) "Install APKs" else "Install to profiles") },
                 text = {
                     Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
+                        if (prompt.files.size > 1) {
+                            Text("${prompt.files.size} APK files", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.height(6.dp))
+                            prompt.files.forEach { apk ->
+                                Text(apk.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Spacer(Modifier.height(10.dp))
+                        }
                         prompt.profiles.forEach { profile ->
                             Row(
                                 modifier = Modifier.fillMaxWidth().clickable {
@@ -953,7 +962,11 @@ fun BugeApp(
                 format = viewModel.editorFormat,
                 loading = viewModel.editorLoading,
                 language = language,
+                canUndo = viewModel.editorUndoStack.isNotEmpty(),
+                canRedo = viewModel.editorRedoStack.isNotEmpty(),
                 onContentChange = viewModel::updateEditorText,
+                onUndo = viewModel::undoEditor,
+                onRedo = viewModel::redoEditor,
                 onFormatChange = viewModel::updateEditorFormat,
                 onSave = viewModel::saveEditor,
                 onSaveAs = viewModel::saveEditorAs,
@@ -1026,6 +1039,16 @@ fun BugeApp(
     }
 }
 
+@Composable
+private fun RootMenuItem(location: RootLocation, currentRoot: RootLocation?, language: AppLanguage, onSelectRoot: (RootLocation) -> Unit, onRemoveRoot: (RootLocation) -> Unit) {
+    DropdownMenuItem(
+        text = { Text(location.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        leadingIcon = { Icon(if (location.uri == currentRoot?.uri) Icons.Outlined.FolderOpen else Icons.Outlined.Folder, null) },
+        trailingIcon = { if (location.uri.scheme != "file") IconButton(onClick = { onRemoveRoot(location) }) { Icon(Icons.Outlined.Close, language.t("remove")) } },
+        onClick = { onSelectRoot(location) }
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BugeTopBar(
@@ -1054,15 +1077,31 @@ private fun BugeTopBar(
                     FilledIconButton(onClick = onToggleRootMenu) { Icon(Icons.Outlined.FolderOpen, language.t("locations")) }
                     DropdownMenu(expanded = rootMenuExpanded, onDismissRequest = onToggleRootMenu, modifier = Modifier.widthIn(min = 260.dp, max = 360.dp)) {
                         Text(language.t("locations"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
-                        roots.forEach { location ->
-                            DropdownMenuItem(
-                                text = { Text(location.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                leadingIcon = { Icon(if (location.uri == root?.uri) Icons.Outlined.FolderOpen else Icons.Outlined.Folder, null) },
-                                trailingIcon = { if (location.uri.scheme != "file") IconButton(onClick = { onRemoveRoot(location) }) { Icon(Icons.Outlined.Close, language.t("remove")) } },
-                                onClick = { onSelectRoot(location) }
+                        val topRoots = roots.filter { it.uri.scheme == "file" }.sortedWith(
+                            compareBy<RootLocation>(
+                                {
+                                    when {
+                                        it.label.equals("Internal storage", ignoreCase = true) -> 0
+                                        it.uri.path == "/" -> 2
+                                        else -> 1
+                                    }
+                                },
+                                { it.label.lowercase() }
                             )
+                        )
+                        val addedRoots = roots.filter { it.uri.scheme != "file" }
+                        topRoots.forEach { location ->
+                            RootMenuItem(location, root, language, onSelectRoot, onRemoveRoot)
                         }
-                        HorizontalDivider()
+                        if (addedRoots.isNotEmpty()) {
+                            HorizontalDivider()
+                            addedRoots.forEach { location ->
+                                RootMenuItem(location, root, language, onSelectRoot, onRemoveRoot)
+                            }
+                            HorizontalDivider()
+                        } else {
+                            HorizontalDivider()
+                        }
                         DropdownMenuItem(text = { Text(language.t("add_location")) }, leadingIcon = { Icon(Icons.Outlined.Add, null) }, onClick = onAddLocation)
                         DropdownMenuItem(text = { Text(language.t("add_smb")) }, leadingIcon = { Icon(Icons.Outlined.Storage, null) }, onClick = onAddSmb)
                     }
@@ -1148,10 +1187,10 @@ private fun CreateFabMenu(expanded: Boolean, language: AppLanguage, onToggle: ()
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun BugeNavigationBar(destination: AppDestination, language: AppLanguage, showRecents: Boolean, onSelect: (AppDestination) -> Unit, modifier: Modifier = Modifier, pillStyle: Boolean = true) {
+private fun BugeNavigationBar(destination: AppDestination, language: AppLanguage, visibleDestinations: Set<AppDestination>, onSelect: (AppDestination) -> Unit, modifier: Modifier = Modifier, pillStyle: Boolean = true) {
     if (!pillStyle) {
         NavigationBar(modifier = modifier) {
-            navigationItems(language, showRecents).forEach { item ->
+            navigationItems(language, visibleDestinations).forEach { item ->
                 NavigationBarItem(
                     selected = destination == item.first,
                     onClick = { onSelect(item.first) },
@@ -1162,7 +1201,7 @@ private fun BugeNavigationBar(destination: AppDestination, language: AppLanguage
         }
         return
     }
-    val items = navigationItems(language, showRecents)
+    val items = navigationItems(language, visibleDestinations)
     val rowCoordinates = remember { mutableStateOf<LayoutCoordinates?>(null) }
     val itemCoordinates = remember { mutableMapOf<String, LayoutCoordinates>() }
     val itemBounds = remember { mutableStateMapOf<String, Rect>() }
@@ -1331,9 +1370,9 @@ private fun PillNavigationItem(selected: Boolean, hovered: Boolean, icon: ImageV
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun BugeNavigationRail(destination: AppDestination, language: AppLanguage, showRecents: Boolean, onSelect: (AppDestination) -> Unit) {
+private fun BugeNavigationRail(destination: AppDestination, language: AppLanguage, visibleDestinations: Set<AppDestination>, onSelect: (AppDestination) -> Unit) {
     NavigationRail(modifier = Modifier.fillMaxHeight().width(80.dp)) {
-        navigationItems(language, showRecents).forEach { item ->
+        navigationItems(language, visibleDestinations).forEach { item ->
             NavigationRailItem(
                 selected = destination == item.first,
                 onClick = { onSelect(item.first) },
@@ -1344,13 +1383,13 @@ private fun BugeNavigationRail(destination: AppDestination, language: AppLanguag
     }
 }
 
-private fun navigationItems(language: AppLanguage, showRecents: Boolean): List<Triple<AppDestination, ImageVector, String>> = buildList {
-    add(Triple(AppDestination.BROWSE, Icons.Outlined.FolderOpen, language.t("browse")))
-    if (showRecents) add(Triple(AppDestination.RECENTS, Icons.Outlined.FileOpen, language.t("recents")))
-    add(Triple(AppDestination.FAVORITES, Icons.Outlined.Bookmark, language.t("favorites")))
-    add(Triple(AppDestination.STORAGE, Icons.Outlined.Storage, language.t("storage")))
-    add(Triple(AppDestination.SETTINGS, Icons.Outlined.Settings, language.t("settings")))
-}
+private fun navigationItems(language: AppLanguage, visibleDestinations: Set<AppDestination>): List<Triple<AppDestination, ImageVector, String>> = listOf(
+    Triple(AppDestination.BROWSE, Icons.Outlined.FolderOpen, language.t("browse")),
+    Triple(AppDestination.RECENTS, Icons.Outlined.FileOpen, language.t("recents")),
+    Triple(AppDestination.FAVORITES, Icons.Outlined.Bookmark, language.t("favorites")),
+    Triple(AppDestination.STORAGE, Icons.Outlined.Storage, language.t("storage")),
+    Triple(AppDestination.SETTINGS, Icons.Outlined.Settings, language.t("settings"))
+).filter { it.first == AppDestination.BROWSE || it.first == AppDestination.SETTINGS || it.first in visibleDestinations }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalFoundationApi::class)
 @Composable
@@ -1362,6 +1401,7 @@ private fun BugeSearchBar(
     modifier: Modifier = Modifier,
     clearOnCollapse: Boolean = true,
     collapseOnSearch: Boolean = true,
+    onExitSearch: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
@@ -1390,7 +1430,11 @@ private fun BugeSearchBar(
             placeholder = { Text(placeholder, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
             leadingIcon = { Icon(Icons.Outlined.Search, null) },
             trailingIcon = {
-                if (textFieldState.text.isNotEmpty()) IconButton(onClick = { textFieldState.setTextAndPlaceCursorAtEnd("") }) { Icon(Icons.Outlined.Close, null) }
+                if (textFieldState.text.isNotEmpty()) {
+                    IconButton(onClick = { textFieldState.setTextAndPlaceCursorAtEnd("") }) { Icon(Icons.Outlined.Close, null) }
+                } else if (onExitSearch != null && searchBarState.currentValue == SearchBarValue.Expanded) {
+                    IconButton(onClick = onExitSearch) { Icon(Icons.Outlined.Close, "Exit search") }
+                }
             }
         )
     }
@@ -1667,24 +1711,25 @@ private fun BrowseScreen(
         onOpenDirectory(entry)
     }
     val scope = rememberCoroutineScope()
-    if (!secondary && compactSearch && compactSearchExpanded) {
+    val keyboardController = LocalSoftwareKeyboardController.current
+    fun exitSearch() {
+        browseSearchText.setTextAndPlaceCursorAtEnd("")
+        viewModel.setSearchActive(false)
+        if (compactSearch) onCompactSearchExpandedChange(false)
+        keyboardController?.hide()
+        scope.launch { browseSearchState.animateToCollapsed() }
+    }
+    if (!secondary && (searchActive || (compactSearch && compactSearchExpanded) || browseSearchState.currentValue == SearchBarValue.Expanded)) {
         BackHandler {
             if (selectionActive) {
                 onSelectionChange(emptySet())
             } else {
-                browseSearchText.setTextAndPlaceCursorAtEnd("")
-                viewModel.setSearchActive(false)
-                onCompactSearchExpandedChange(false)
-                scope.launch { browseSearchState.animateToCollapsed() }
+                exitSearch()
             }
         }
     }
     val clearSearchOnOpen: () -> Unit = {
-        if (searchActive) {
-            browseSearchText.setTextAndPlaceCursorAtEnd("")
-            viewModel.setSearchActive(false)
-            scope.launch { browseSearchState.animateToCollapsed() }
-        }
+        if (searchActive) exitSearch()
     }
     val openDirectoryFromMain: (FileEntry) -> Unit = { entry ->
         clearSearchOnOpen()
@@ -1739,6 +1784,7 @@ private fun BrowseScreen(
                     placeholder = language.t("search"),
                     clearOnCollapse = false,
                     collapseOnSearch = collapseOnSearch,
+                    onExitSearch = if (!secondary) ({ exitSearch() }) else null,
                     onQueryChange = { text ->
                         if (secondary) {
                             onPaneActivate()
@@ -2540,6 +2586,7 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
     var fabStyleDialog by remember { mutableStateOf(false) }
     var paneModeDialog by remember { mutableStateOf(false) }
     var defaultPageDialog by remember { mutableStateOf(false) }
+    var navigationBarDialog by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
 
     Box(modifier.fillMaxSize()) {
@@ -2597,14 +2644,14 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
                         count = 6,
                         onClick = { defaultPageDialog = true }
                     )
-                    SettingSwitch(language.t("show_recents"), settings.showRecents, 2, 6, icon = Icons.Outlined.FileOpen, supportingText = language.t("show_recents_summary")) { enabled ->
-                        onSettingsChange(
-                            settings.copy(
-                                showRecents = enabled,
-                                defaultDestination = if (!enabled && settings.defaultDestination == AppDestination.RECENTS) AppDestination.BROWSE else settings.defaultDestination
-                            )
-                        )
-                    }
+                    SettingsActionCard(
+                        title = language.t("navigation_bar"),
+                        summary = navigationBarSummary(language, settings.visibleDestinations),
+                        icon = Icons.Outlined.FileOpen,
+                        index = 2,
+                        count = 6,
+                        onClick = { navigationBarDialog = true }
+                    )
                     SettingSwitch(language.t("pill_navigation"), settings.pillNavigation, 3, 6, icon = Icons.Outlined.ViewCarousel, supportingText = language.t("pill_navigation_summary")) { onSettingsChange(settings.copy(pillNavigation = it)) }
                     SettingSwitch(language.t("compact_search_button"), settings.compactSearchButton, 4, 6, icon = Icons.Outlined.Search, supportingText = language.t("compact_search_button_summary")) { onSettingsChange(settings.copy(compactSearchButton = it)) }
                     SettingSwitch(language.t("keep_search_on_enter"), settings.keepSearchOnEnter, 5, 6, icon = Icons.Outlined.Search, supportingText = language.t("keep_search_on_enter_summary")) { onSettingsChange(settings.copy(keepSearchOnEnter = it)) }
@@ -2827,9 +2874,26 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
             DefaultDestinationDialog(
                 language = language,
                 selected = settings.defaultDestination,
-                showRecents = settings.showRecents,
+                visibleDestinations = settings.visibleDestinations,
                 onSelect = { destination -> onSettingsChange(settings.copy(defaultDestination = destination)) },
                 onDismiss = { defaultPageDialog = false }
+            )
+        }
+
+        if (navigationBarDialog) {
+            NavigationBarOptionsDialog(
+                language = language,
+                selected = settings.visibleDestinations,
+                onToggle = { destination, checked ->
+                    val updated = (if (checked) settings.visibleDestinations + destination else settings.visibleDestinations - destination) + setOf(AppDestination.BROWSE, AppDestination.SETTINGS)
+                    onSettingsChange(
+                        settings.copy(
+                            visibleDestinations = updated,
+                            defaultDestination = if (settings.defaultDestination !in updated) AppDestination.BROWSE else settings.defaultDestination
+                        )
+                    )
+                },
+                onDismiss = { navigationBarDialog = false }
             )
         }
 
@@ -2957,6 +3021,38 @@ private fun FabStyleDialog(language: AppLanguage, selected: FabStyle, onSelect: 
     )
 }
 
+private fun navigationBarSummary(language: AppLanguage, destinations: Set<AppDestination>): String =
+    navigationItems(language, destinations).joinToString(" · ") { it.third }
+
+@Composable
+private fun NavigationBarOptionsDialog(language: AppLanguage, selected: Set<AppDestination>, onToggle: (AppDestination, Boolean) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(language.t("navigation_bar")) },
+        text = {
+            Column {
+                navigationItems(language, AppDestination.entries.toSet()).forEach { item ->
+                    val mandatory = item.first == AppDestination.BROWSE || item.first == AppDestination.SETTINGS
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable(enabled = !mandatory) { onToggle(item.first, item.first !in selected) },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = mandatory || item.first in selected,
+                            onCheckedChange = { checked -> if (!mandatory) onToggle(item.first, checked) },
+                            enabled = !mandatory
+                        )
+                        Icon(item.second, null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.width(10.dp))
+                        Text(item.third, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(language.t("done")) } }
+    )
+}
+
 private fun defaultDestinationLabel(language: AppLanguage, destination: AppDestination): String = when (destination) {
     AppDestination.BROWSE -> language.t("browse")
     AppDestination.RECENTS -> language.t("recents")
@@ -2966,13 +3062,13 @@ private fun defaultDestinationLabel(language: AppLanguage, destination: AppDesti
 }
 
 @Composable
-private fun DefaultDestinationDialog(language: AppLanguage, selected: AppDestination, showRecents: Boolean, onSelect: (AppDestination) -> Unit, onDismiss: () -> Unit) {
+private fun DefaultDestinationDialog(language: AppLanguage, selected: AppDestination, visibleDestinations: Set<AppDestination>, onSelect: (AppDestination) -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(language.t("default_page")) },
         text = {
             Column {
-                navigationItems(language, showRecents).forEach { item ->
+                navigationItems(language, visibleDestinations).forEach { item ->
                     AppearanceOptionRow(
                         label = item.third,
                         selected = selected == item.first,
@@ -3770,33 +3866,13 @@ private fun SignatureDialog(title: String, signatures: List<String>, language: A
 }
 
 @Composable
-private fun CodeEditorScreen(file: FileEntry, content: String, format: String, loading: Boolean, language: AppLanguage, onContentChange: (String) -> Unit, onFormatChange: (String) -> Unit, onSave: () -> Unit, onSaveAs: (String) -> Unit, onDismiss: () -> Unit) {
-    var undoStack by remember(file.uri) { mutableStateOf<List<String>>(emptyList()) }
-    var redoStack by remember(file.uri) { mutableStateOf<List<String>>(emptyList()) }
-    var showSearch by remember(file.uri) { mutableStateOf(false) }
-    var searchQuery by remember(file.uri) { mutableStateOf("") }
-    var showMore by remember { mutableStateOf(false) }
-    var showSaveAs by remember { mutableStateOf(false) }
-    var showFormatDialog by remember { mutableStateOf(false) }
-    var fontScale by remember(file.uri) { mutableStateOf(1f) }
-    fun applyEdit(value: String) {
-        if (value == content) return
-        undoStack = (undoStack + content).takeLast(100)
-        redoStack = emptyList()
-        onContentChange(value)
-    }
-    fun undo() {
-        val previous = undoStack.lastOrNull() ?: return
-        undoStack = undoStack.dropLast(1)
-        redoStack = redoStack + content
-        onContentChange(previous)
-    }
-    fun redo() {
-        val next = redoStack.lastOrNull() ?: return
-        redoStack = redoStack.dropLast(1)
-        undoStack = undoStack + content
-        onContentChange(next)
-    }
+private fun CodeEditorScreen(file: FileEntry, content: String, format: String, loading: Boolean, language: AppLanguage, canUndo: Boolean, canRedo: Boolean, onContentChange: (String) -> Unit, onUndo: () -> Unit, onRedo: () -> Unit, onFormatChange: (String) -> Unit, onSave: () -> Unit, onSaveAs: (String) -> Unit, onDismiss: () -> Unit) {
+    var showSearch by rememberSaveable { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var showMore by rememberSaveable { mutableStateOf(false) }
+    var showSaveAs by rememberSaveable { mutableStateOf(false) }
+    var showFormatDialog by rememberSaveable { mutableStateOf(false) }
+    var fontScale by rememberSaveable { mutableStateOf(1f) }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding(), color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.fillMaxSize()) {
@@ -3809,8 +3885,8 @@ private fun CodeEditorScreen(file: FileEntry, content: String, format: String, l
                         Text(file.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("$format · ${content.count { it == '\n' } + 1} ${language.t("lines")}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    IconButton(onClick = ::undo, enabled = undoStack.isNotEmpty()) { Icon(Icons.Outlined.Undo, "Undo") }
-                    IconButton(onClick = ::redo, enabled = redoStack.isNotEmpty()) { Icon(Icons.Outlined.Redo, "Redo") }
+                    IconButton(onClick = onUndo, enabled = canUndo) { Icon(Icons.Outlined.Undo, "Undo") }
+                    IconButton(onClick = onRedo, enabled = canRedo) { Icon(Icons.Outlined.Redo, "Redo") }
                     IconButton(onClick = onSave, enabled = !loading) { Icon(Icons.Outlined.Save, language.t("save")) }
                     IconButton(onClick = { showSearch = !showSearch }) { Icon(Icons.Outlined.Search, "Search") }
                     Box {
@@ -3924,7 +4000,7 @@ private fun CodeEditorScreen(file: FileEntry, content: String, format: String, l
                             ) {
                                 BasicTextField(
                                     value = content,
-                                    onValueChange = { applyEdit(it) },
+                                    onValueChange = { if (it != content) onContentChange(it) },
                                     modifier = Modifier.widthIn(min = editorMinWidth).padding(horizontal = 16.dp, vertical = 16.dp),
                                     textStyle = editorStyle,
                                     singleLine = false,
