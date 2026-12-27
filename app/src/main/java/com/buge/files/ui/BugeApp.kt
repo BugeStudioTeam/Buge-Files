@@ -2391,13 +2391,13 @@ private fun StorageScreen(
         if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         item {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            StorageSummaryCard(visibleCategories, data)
+            StorageSummaryCard(visibleCategories, data, language)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 StorageStatCard(formatCount(data.files), language.t("files"), Icons.Outlined.FileOpen, Color(0xFF7C4DFF), RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomEnd = 4.dp, bottomStart = 24.dp), Modifier.weight(1f))
                 StorageStatCard(formatCount(data.folders), language.t("folders"), Icons.Outlined.FolderOpen, Color(0xFFFF7A00), RoundedCornerShape(4.dp), Modifier.weight(1f))
                 StorageStatCard(
                     if (data.files > 0) formatBytes(data.total / data.files) else "0 B",
-                    "Average",
+                    language.t("average"),
                     Icons.Outlined.Storage,
                     Color(0xFF00C9A7),
                     RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomEnd = 24.dp, bottomStart = 4.dp),
@@ -2407,13 +2407,13 @@ private fun StorageScreen(
             }
         }
         if (visibleCategories.isNotEmpty()) {
-            item { Text("By type", style = MaterialTheme.typography.titleLarge) }
+            item { Text(language.t("by_type"), style = MaterialTheme.typography.titleLarge) }
             item { StorageCategoriesCard(visibleCategories, data.total, language) }
         } else if (!loading) {
             item { EmptyStorageState(language) }
         }
         if (data.largestFiles.isNotEmpty()) {
-            item { Text("Largest files", style = MaterialTheme.typography.titleLarge) }
+            item { Text(language.t("largest_files"), style = MaterialTheme.typography.titleLarge) }
             item {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     data.largestFiles.forEachIndexed { index, entry ->
@@ -2438,7 +2438,7 @@ private fun AnimatedProgressBar(progress: Float, color: Color, modifier: Modifie
 }
 
 @Composable
-private fun StorageSummaryCard(categories: List<StorageCategory>, data: StorageBreakdown) {
+private fun StorageSummaryCard(categories: List<StorageCategory>, data: StorageBreakdown, language: AppLanguage) {
     val total = data.total
     val used = if (data.capacity > 0L) (data.capacity - data.free).coerceAtLeast(total) else total
     val usedFraction = if (data.capacity > 0L) (used.toFloat() / data.capacity.toFloat()).coerceIn(0f, 1f) else 0f
@@ -2451,7 +2451,7 @@ private fun StorageSummaryCard(categories: List<StorageCategory>, data: StorageB
                 StorageRing(categories, total, Modifier.size(190.dp))
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(formatBytes(if (data.capacity > 0L) used else total), style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    Text(if (data.capacity > 0L) "of ${formatBytes(data.capacity)}" else "Used", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text(if (data.capacity > 0L) "${language.t("of")} ${formatBytes(data.capacity)}" else language.t("used"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
                 }
             }
             if (data.capacity > 0L) {
@@ -2459,8 +2459,8 @@ private fun StorageSummaryCard(categories: List<StorageCategory>, data: StorageB
                 AnimatedProgressBar(usedFraction, MaterialTheme.colorScheme.primary, Modifier.fillMaxWidth().height(10.dp))
                 Spacer(Modifier.height(8.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Free ${formatBytes(data.free)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    Text("${(usedFraction * 100).toInt()}% used", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text("${language.t("free")} ${formatBytes(data.free)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text("${(usedFraction * 100).toInt()}% ${language.t("used")}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
                 }
             }
         }
@@ -2564,7 +2564,7 @@ private fun EmptyStorageState(language: AppLanguage) {
 }
 
 private fun formatCount(count: Int): String = if (count > 9999) "${count / 1000}k" else count.toString()
-private fun yesNo(value: Boolean?): String = when (value) { true -> "Yes"; false -> "No"; null -> "—" }
+private fun yesNo(value: Boolean?): String = when (value) { true -> "✓"; false -> "✗"; null -> "—" }
 
 
 private enum class AppearanceDialog { THEME, COLOR, LANGUAGE }
@@ -2899,8 +2899,9 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
                 title = language.t("installer_declaration"),
                 hint = language.t("installer_package_hint"),
                 language = language,
-                initialValue = "",
+                initialValue = settings.installerPackage,
                 confirmLabel = language.t("save"),
+                allowBlank = true,
                 onDismiss = { installerDeclarationDialog = false }
             ) { value ->
                 onSettingsChange(settings.copy(installerPackage = value.trim()))
@@ -3589,9 +3590,9 @@ private fun CompressArchiveDialog(language: AppLanguage, onDismiss: () -> Unit, 
 }
 
 @Composable
-private fun NameDialog(title: String, hint: String, language: AppLanguage, initialValue: String = "", confirmLabel: String = language.t("create"), onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+private fun NameDialog(title: String, hint: String, language: AppLanguage, initialValue: String = "", confirmLabel: String = language.t("create"), allowBlank: Boolean = false, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
     var value by remember { mutableStateOf(initialValue) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = { OutlinedTextField(value = value, onValueChange = { value = it }, label = { Text(hint) }, singleLine = true) }, confirmButton = { TextButton(onClick = { onConfirm(value.trim()) }, enabled = value.trim().isNotEmpty()) { Text(confirmLabel) } }, dismissButton = { TextButton(onClick = onDismiss) { Text(language.t("cancel")) } })
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = { OutlinedTextField(value = value, onValueChange = { value = it }, label = { Text(hint) }, singleLine = true) }, confirmButton = { TextButton(onClick = { onConfirm(value.trim()) }, enabled = allowBlank || value.trim().isNotEmpty()) { Text(confirmLabel) } }, dismissButton = { TextButton(onClick = onDismiss) { Text(language.t("cancel")) } })
 }
 
 @Composable
@@ -3672,42 +3673,42 @@ private fun FileDetailsSheet(file: FileEntry, language: AppLanguage, details: Fi
                 LinearProgressIndicator(Modifier.fillMaxWidth())
             } else {
                 val info = details
-                Text("Basic information", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                Text(language.t("basic_information"), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.height(6.dp))
                 DetailLine(language.t("size"), if (file.isDirectory) "${info?.fileCount ?: file.childCount} ${language.t("files")}, ${info?.folderCount ?: 0} ${language.t("folders")} · ${formatBytes(info?.totalSize ?: 0L)}" else formatBytes(info?.exactSize ?: file.size))
                 DetailLine(language.t("modified"), formatDate(info?.modifiedMillis ?: file.lastModified))
                 DetailLine(language.t("type"), if (file.isDirectory) language.t("folder") else file.extension.uppercase())
-                DetailLine("MIME type", info?.mimeType ?: file.mimeType ?: "—")
-                DetailLine("Full path", info?.fullPath ?: "—")
-                DetailLine("Parent", info?.parentPath ?: "—")
-                DetailLine("URI", info?.uriText ?: file.uri.toString())
+                DetailLine(language.t("mime_type"), info?.mimeType ?: file.mimeType ?: "—")
+                DetailLine(language.t("full_path"), info?.fullPath ?: "—")
+                DetailLine(language.t("parent"), info?.parentPath ?: "—")
+                DetailLine(language.t("uri"), info?.uriText ?: file.uri.toString())
                 if (info != null) {
                     Spacer(Modifier.height(14.dp))
-                    Text("Advanced information", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                    Text(language.t("advanced_information"), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.height(6.dp))
-                    DetailLine("Exact size", "${info.exactSize} B")
+                    DetailLine(language.t("exact_size"), "${info.exactSize} B")
                     val totalSize = info.totalSize
-                    if (totalSize != null) DetailLine("Total size", "$totalSize B (${formatBytes(totalSize)})")
-                    if (info.fileCount != null) DetailLine("Files", info.fileCount.toString())
-                    if (info.folderCount != null) DetailLine("Subfolders", info.folderCount.toString())
-                    DetailLine("Permissions", info.permissions ?: "—")
-                    DetailLine("Readable", yesNo(info.readable))
-                    DetailLine("Writable", yesNo(info.writable))
-                    DetailLine("Executable", yesNo(info.executable))
-                    DetailLine("Hidden", yesNo(info.hidden))
-                    DetailLine("Canonical path", info.canonicalPath ?: "—")
-                    DetailLine("Scheme", info.scheme.ifBlank { "—" })
-                    if (info.ownerId != null) DetailLine("Owner ID", info.ownerId.toString())
-                    if (info.groupId != null) DetailLine("Group ID", info.groupId.toString())
-                    if (info.inode != null) DetailLine("Inode", info.inode.toString())
-                    if (info.device != null) DetailLine("Device", info.device.toString())
-                    if (info.links != null) DetailLine("Links", info.links.toString())
-                    if (info.blockSize != null) DetailLine("Block size", "${info.blockSize} B")
-                    if (info.blocks != null) DetailLine("Blocks", info.blocks.toString())
+                    if (totalSize != null) DetailLine(language.t("total_size"), "$totalSize B (${formatBytes(totalSize)})")
+                    if (info.fileCount != null) DetailLine(language.t("files"), info.fileCount.toString())
+                    if (info.folderCount != null) DetailLine(language.t("subfolders"), info.folderCount.toString())
+                    DetailLine(language.t("permissions"), info.permissions ?: "—")
+                    DetailLine(language.t("readable"), yesNo(info.readable))
+                    DetailLine(language.t("writable"), yesNo(info.writable))
+                    DetailLine(language.t("executable"), yesNo(info.executable))
+                    DetailLine(language.t("hidden_status"), yesNo(info.hidden))
+                    DetailLine(language.t("canonical_path"), info.canonicalPath ?: "—")
+                    DetailLine(language.t("scheme"), info.scheme.ifBlank { "—" })
+                    if (info.ownerId != null) DetailLine(language.t("owner_id"), info.ownerId.toString())
+                    if (info.groupId != null) DetailLine(language.t("group_id"), info.groupId.toString())
+                    if (info.inode != null) DetailLine(language.t("inode"), info.inode.toString())
+                    if (info.device != null) DetailLine(language.t("device"), info.device.toString())
+                    if (info.links != null) DetailLine(language.t("links"), info.links.toString())
+                    if (info.blockSize != null) DetailLine(language.t("block_size"), "${info.blockSize} B")
+                    if (info.blocks != null) DetailLine(language.t("blocks"), info.blocks.toString())
                     val accessedMillis = info.accessedMillis
-                    if (accessedMillis != null) DetailLine("Accessed", formatDate(accessedMillis))
+                    if (accessedMillis != null) DetailLine(language.t("accessed"), formatDate(accessedMillis))
                     val changedMillis = info.changedMillis
-                    if (changedMillis != null) DetailLine("Changed", formatDate(changedMillis))
+                    if (changedMillis != null) DetailLine(language.t("changed"), formatDate(changedMillis))
                 }
             }
             Spacer(Modifier.height(18.dp)); FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
