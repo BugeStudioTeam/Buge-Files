@@ -529,11 +529,13 @@ class FileRepository(
         if (!validName(newName)) return@withContext OperationResult(false, "Enter a valid name")
         if (isDirect(entry.uri)) {
             val source = elevatedDirect(entry.uri) ?: return@withContext OperationResult(false, "File is not available")
+            if (newName == source.name) return@withContext OperationResult(true, "Renamed")
             val target = File(source.parentFile, newName)
+            val caseOnly = source.name.equals(target.name, ignoreCase = true)
             val elevated = elevatedEnabled() && (needsElevation(source) || source.parentFile?.canWrite() == false)
             if (elevated) prepareWrite(target)
             when {
-                target.exists() || (elevated && shellExists(target.path)) -> OperationResult(false, "An item with that name already exists")
+                !caseOnly && (target.exists() || (elevated && shellExists(target.path))) -> OperationResult(false, "An item with that name already exists")
                 source.renameTo(target) -> OperationResult(true, "Renamed")
                 elevated && runElevated("mv ${shellQuote(source.path)} ${shellQuote(target.path)}") != null -> OperationResult(true, "Renamed")
                 else -> OperationResult(false, "Could not rename item")

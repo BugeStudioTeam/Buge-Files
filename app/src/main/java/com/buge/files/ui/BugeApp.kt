@@ -14,6 +14,7 @@ import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.SystemClock
+import android.util.LruCache
 import android.widget.Toast
 import android.widget.VideoView
 import androidx.activity.compose.BackHandler
@@ -310,6 +311,7 @@ fun BugeApp(
     onInstallApk: (FileEntry) -> Unit,
     onInstallApkWithProfiles: (List<FileEntry>, Set<Int>) -> Unit = { _, _ -> },
     onInstallApkFiles: (List<FileEntry>) -> Unit = {},
+    onEditorDismiss: () -> Unit = {},
     onShareFiles: (List<FileEntry>) -> Unit,
     pickOnly: Boolean = false,
     saveIncoming: Boolean = false,
@@ -992,7 +994,11 @@ fun BugeApp(
                 onFormatChange = viewModel::updateEditorFormat,
                 onSave = viewModel::saveEditor,
                 onSaveAs = viewModel::saveEditorAs,
-                onDismiss = viewModel::dismissEditor
+                onExport = viewModel::exportEditorAs,
+                onDismiss = {
+                    viewModel.dismissEditor()
+                    onEditorDismiss()
+                }
             )
         }
         viewModel.imagePreview?.let { file ->
@@ -2134,14 +2140,14 @@ private fun FileGlyph(icon: ImageVector, folder: Boolean, size: Dp = 30.dp, entr
     var packageIcon by remember(entry?.uri) { mutableStateOf<android.graphics.Bitmap?>(null) }
     var audioArt by remember(entry?.uri, versionKey) { mutableStateOf<android.graphics.Bitmap?>(null) }
     var thumbnailFailed by remember(entry?.uri, versionKey) { mutableStateOf(false) }
-    LaunchedEffect(entry?.uri) {
+    LaunchedEffect(entry?.uri, showThumbnails, thumbnailFile?.path) {
         if (entry?.isApkPackage() == true) {
             apkIcon = ApkRepository(context).loadIcon(entry)
         } else if (entry?.isDirectory == true) {
             packageIcon = withContext(Dispatchers.IO) { loadPackageFolderIcon(context, entry) }
         }
         if (showThumbnails && entry?.isAudioFile() == true && entry?.isThumbnailSafe() == true) {
-            audioArt = loadAudioArtwork(context, entry, thumbnailFile)
+            audioArt = withContext(Dispatchers.IO) { loadAudioArtwork(context, entry, thumbnailFile) }
         }
     }
     val thumbnail = entry?.takeIf { showThumbnails && it.isThumbnailSafe() && (it.isImageFile() || it.isVideoFile()) }?.let { thumbnailFile }
@@ -2209,17 +2215,39 @@ private fun loadPackageFolderIcon(context: Context, entry: FileEntry): android.g
     return PackageIconCache.load(context, packageName)
 }
 
-private fun loadAudioArtwork(context: Context, entry: FileEntry, file: File?): android.graphics.Bitmap? = runCatching {
-    val retriever = MediaMetadataRetriever()
-    try {
-        val path = file?.absolutePath ?: entry.uri.path
-        if (path != null) retriever.setDataSource(path) else retriever.setDataSource(context, entry.uri)
-        val bytes = retriever.embeddedPicture
-        bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
-    } finally {
-        runCatching { retriever.release() }
+private object AudioArtworkCache {
+    private val cache = LruCache<String, android.graphics.Bitmap>(64)
+    fun get(key: String): android.graphics.Bitmap? = cache.get(key)
+    fun put(key: String, bitmap: android.graphics.Bitmap) { cache.put(key, bitmap) }
+}
+
+private fun decodeSampledArtwork(bytes: ByteArray, maxSize: Int = 256): android.graphics.Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    var sample = 1
+    while (bounds.outWidth / sample > maxSize || bounds.outHeight / sample > maxSize) sample *= 2
+    val options = BitmapFactory.Options().apply {
+        inSampleSize = sample
+        inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
     }
-}.getOrNull()
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+}
+
+private fun loadAudioArtwork(context: Context, entry: FileEntry, file: File?): android.graphics.Bitmap? {
+    val key = file?.absolutePath ?: entry.uri.toString()
+    AudioArtworkCache.get(key)?.let { return it }
+    return runCatching {
+        val retriever = MediaMetadataRetriever()
+        try {
+            val path = file?.absolutePath ?: entry.uri.path
+            if (path != null) retriever.setDataSource(path) else retriever.setDataSource(context, entry.uri)
+            val bytes = retriever.embeddedPicture
+            bytes?.let { decodeSampledArtwork(it) }
+        } finally {
+            runCatching { retriever.release() }
+        }
+    }.getOrNull()?.also { AudioArtworkCache.put(key, it) }
+}
 
 @Composable
 private fun RecentsScreen(modifier: Modifier, language: AppLanguage, items: List<FileEntry>, compact: Boolean, bottomInset: Dp = 0.dp, onOpen: (FileEntry) -> Unit, onInfo: (FileEntry) -> Unit) {
@@ -3605,7 +3633,7 @@ private fun SmbConnectionDialog(
         icon = { Icon(Icons.Outlined.Storage, null) },
         title = { Text(language.t("smb_title")) },
         text = {
-            Column {
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                 OutlinedTextField(value = host, onValueChange = { host = it }, label = { Text(language.t("smb_host")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(value = share, onValueChange = { share = it }, label = { Text(language.t("smb_share")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -3890,11 +3918,12 @@ private fun SignatureDialog(title: String, signatures: List<String>, language: A
 }
 
 @Composable
-private fun CodeEditorScreen(file: FileEntry, content: String, format: String, loading: Boolean, language: AppLanguage, canUndo: Boolean, canRedo: Boolean, onContentChange: (String) -> Unit, onUndo: () -> Unit, onRedo: () -> Unit, onFormatChange: (String) -> Unit, onSave: () -> Unit, onSaveAs: (String) -> Unit, onDismiss: () -> Unit) {
+private fun CodeEditorScreen(file: FileEntry, content: String, format: String, loading: Boolean, language: AppLanguage, canUndo: Boolean, canRedo: Boolean, onContentChange: (String) -> Unit, onUndo: () -> Unit, onRedo: () -> Unit, onFormatChange: (String) -> Unit, onSave: () -> Unit, onSaveAs: (String) -> Unit, onExport: (String) -> Unit, onDismiss: () -> Unit) {
     var showSearch by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var showMore by rememberSaveable { mutableStateOf(false) }
     var showSaveAs by rememberSaveable { mutableStateOf(false) }
+    var saveDialogMode by rememberSaveable { mutableStateOf(0) }
     var showFormatDialog by rememberSaveable { mutableStateOf(false) }
     var fontScale by rememberSaveable { mutableStateOf(1f) }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
@@ -3924,7 +3953,12 @@ private fun CodeEditorScreen(file: FileEntry, content: String, format: String, l
                             DropdownMenuItem(
                                 text = { Text("Save as…") },
                                 leadingIcon = { Icon(Icons.Outlined.Save, null) },
-                                onClick = { showMore = false; showSaveAs = true }
+                                onClick = { showMore = false; saveDialogMode = 0; showSaveAs = true }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Export to…") },
+                                leadingIcon = { Icon(Icons.Outlined.Save, null) },
+                                onClick = { showMore = false; saveDialogMode = 1; showSaveAs = true }
                             )
                             HorizontalDivider()
                             DropdownMenuItem(
@@ -4064,14 +4098,14 @@ private fun CodeEditorScreen(file: FileEntry, content: String, format: String, l
     }
     if (showSaveAs) {
         NameDialog(
-            title = "Save as",
+            title = if (saveDialogMode == 1) "Export to" else "Save as",
             hint = language.t("file_name"),
             language = language,
             initialValue = file.name,
-            confirmLabel = language.t("save"),
+            confirmLabel = if (saveDialogMode == 1) "Export" else language.t("save"),
             onDismiss = { showSaveAs = false }
         ) { name ->
-            onSaveAs(name)
+            if (saveDialogMode == 1) onExport(name) else onSaveAs(name)
             showSaveAs = false
         }
     }

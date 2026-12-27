@@ -1011,7 +1011,9 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
             fileRepository.rename(entry, name)
         }
         if (result.success && name.startsWith(".") && !_settings.value.showHidden) {
-            settingsRepository.update(_settings.value.copy(showHidden = true))
+            val updated = _settings.value.copy(showHidden = true)
+            settingsRepository.update(updated)
+            _settings.value = updated
             showOperationMessage("Renamed; hidden files are now shown")
         } else {
             if (result.success) showOperationMessage(result.message) else showMessage(result.message)
@@ -1666,7 +1668,10 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         editorLoading = false
     }
 
-    fun saveEditorAs(name: String) {
+    fun saveEditorAs(name: String) = saveEditorCopy(name, switchTarget = true)
+    fun exportEditorAs(name: String) = saveEditorCopy(name, switchTarget = false)
+
+    private fun saveEditorCopy(name: String, switchTarget: Boolean) {
         val target = editorTarget ?: return
         val clean = name.trim()
         if (clean.isBlank() || clean.contains('/') || clean.contains(File.separator)) {
@@ -1675,14 +1680,19 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             editorLoading = true
+            var savedEntry: FileEntry? = null
             val result = try {
                 if (target.uri.scheme == ContentResolver.SCHEME_FILE) {
                     val source = File(target.uri.path.orEmpty())
                     val destination = File(source.parentFile, clean)
-                    if (destination.exists()) {
+                    if (destination.absolutePath == source.absolutePath) {
+                        destination.writeText(editorText, Charsets.UTF_8)
+                        OperationResult(true, "Saved as $clean")
+                    } else if (destination.exists()) {
                         OperationResult(false, "An item with that name already exists")
                     } else {
                         destination.writeText(editorText, Charsets.UTF_8)
+                        savedEntry = FileEntry(Uri.fromFile(destination), clean, null, false, destination.length(), destination.lastModified())
                         OperationResult(true, "Saved as $clean")
                     }
                 } else {
@@ -1693,11 +1703,13 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
             } catch (error: Throwable) {
                 OperationResult(false, "Could not save: ${error.message.orEmpty().take(80)}")
             }
+            if (result.success && switchTarget) savedEntry?.let { editorTarget = it }
             editorLoading = false
             showMessage(result.message)
             if (result.success) refresh()
         }
     }
+
     fun saveEditor() {
         val target = editorTarget ?: return
         viewModelScope.launch {
