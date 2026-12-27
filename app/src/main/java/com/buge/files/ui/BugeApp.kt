@@ -385,6 +385,10 @@ fun BugeApp(
             return@BackHandler
         }
         when {
+            viewModel.editorTarget != null -> {
+                viewModel.dismissEditor()
+                onEditorDismiss()
+            }
             viewModel.selection.isNotEmpty() -> viewModel.clearSelection()
             viewModel.isSearching && imeVisible -> keyboardController?.hide()
             viewModel.isSearching -> viewModel.setSearchActive(false)
@@ -3926,6 +3930,7 @@ private fun CodeEditorScreen(file: FileEntry, content: String, format: String, l
     var saveDialogMode by rememberSaveable { mutableStateOf(0) }
     var showFormatDialog by rememberSaveable { mutableStateOf(false) }
     var fontScale by rememberSaveable { mutableStateOf(1f) }
+    BackHandler { onDismiss() }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding(), color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.fillMaxSize()) {
