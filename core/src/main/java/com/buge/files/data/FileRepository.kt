@@ -525,21 +525,42 @@ class FileRepository(
         }
     }
 
+    private fun isSameFile(first: File, second: File): Boolean = runCatching {
+        val a = Os.stat(first.path)
+        val b = Os.stat(second.path)
+        a.st_ino == b.st_ino && a.st_dev == b.st_dev
+    }.getOrDefault(false)
+
     suspend fun rename(entry: FileEntry, newName: String): OperationResult = withContext(Dispatchers.IO) {
         if (!validName(newName)) return@withContext OperationResult(false, "Enter a valid name")
         if (isDirect(entry.uri)) {
             val source = elevatedDirect(entry.uri) ?: return@withContext OperationResult(false, "File is not available")
             if (newName == source.name) return@withContext OperationResult(true, "Renamed")
-            val target = File(source.parentFile, newName)
+            val parent = source.parentFile ?: return@withContext OperationResult(false, "File is not available")
+            val target = File(parent, newName)
             val caseOnly = source.name.equals(target.name, ignoreCase = true)
-            val elevated = elevatedEnabled() && (needsElevation(source) || source.parentFile?.canWrite() == false)
+            val targetExists = target.exists()
+            val sameFile = caseOnly || (targetExists && isSameFile(source, target))
+            val elevated = elevatedEnabled() && (needsElevation(source) || parent.canWrite() == false)
             if (elevated) prepareWrite(target)
-            when {
-                !caseOnly && (target.exists() || (elevated && shellExists(target.path))) -> OperationResult(false, "An item with that name already exists")
-                source.renameTo(target) -> OperationResult(true, "Renamed")
-                elevated && runElevated("mv ${shellQuote(source.path)} ${shellQuote(target.path)}") != null -> OperationResult(true, "Renamed")
-                else -> OperationResult(false, "Could not rename item")
+            if (targetExists && !sameFile) return@withContext OperationResult(false, "An item with that name already exists")
+            if (!targetExists && elevated && shellExists(target.path)) return@withContext OperationResult(false, "An item with that name already exists")
+            val temporary = File(parent, ".buge_rename_${System.nanoTime()}")
+            if (elevated) {
+                val command = "mv ${shellQuote(source.path)} ${shellQuote(temporary.path)} && mv ${shellQuote(temporary.path)} ${shellQuote(target.path)} || { mv ${shellQuote(temporary.path)} ${shellQuote(source.path)} 2>/dev/null; exit 1; }"
+                if (runElevated(command) == null) return@withContext OperationResult(false, "Could not rename item")
+                return@withContext OperationResult(true, "Renamed")
             }
+            if (!source.renameTo(temporary)) return@withContext OperationResult(false, "Could not rename item")
+            if (target.exists() && !isSameFile(temporary, target)) {
+                temporary.renameTo(source)
+                return@withContext OperationResult(false, "An item with that name already exists")
+            }
+            if (!temporary.renameTo(target)) {
+                temporary.renameTo(source)
+                return@withContext OperationResult(false, "Could not rename item")
+            }
+            OperationResult(true, "Renamed")
         } else {
             val source = document(entry.uri) ?: return@withContext OperationResult(false, "File is not available")
             if (source.renameTo(newName)) OperationResult(true, "Renamed") else OperationResult(false, "Could not rename item")
