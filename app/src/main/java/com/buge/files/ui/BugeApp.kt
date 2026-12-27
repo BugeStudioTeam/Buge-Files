@@ -514,13 +514,13 @@ fun BugeApp(
                     },
                     bottomBar = {
                         if (settings.pillNavigation) {
-                            Box(Modifier.fillMaxWidth().height(0.dp).wrapContentHeight(align = Alignment.Bottom, unbounded = true)) {
+                            Box(Modifier.fillMaxWidth().height(0.dp).wrapContentHeight(align = Alignment.Bottom, unbounded = true).zIndex(10f)) {
                                 BugeNavigationBar(
                                     viewModel.destination,
                                     language,
                                     settings.visibleDestinations,
                                     viewModel::selectDestination,
-                                    Modifier.align(Alignment.BottomCenter).zIndex(2f),
+                                    Modifier.align(Alignment.BottomCenter),
                                     true
                                 )
                             }
@@ -532,9 +532,9 @@ fun BugeApp(
                         if (viewModel.destination == AppDestination.BROWSE && currentRoot != null && !viewModel.isSearching) {
                             AnimatedVisibility(
                                 visible = createFabVisible,
-                                modifier = Modifier.padding(bottom = if (settings.pillNavigation) 84.dp else 0.dp),
-                                enter = slideInVertically(animationSpec = tween(180), initialOffsetY = { it }),
-                                exit = slideOutVertically(animationSpec = tween(140), targetOffsetY = { it })
+                                modifier = Modifier.zIndex(1f).padding(bottom = if (settings.pillNavigation) 84.dp else 0.dp),
+                                enter = slideInVertically(animationSpec = tween(180), initialOffsetY = { it + 250 }),
+                                exit = slideOutVertically(animationSpec = tween(180), targetOffsetY = { it + 250 })
                             ) {
                             when (settings.fabStyle) {
                                 FabStyle.EXTENDED -> Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
