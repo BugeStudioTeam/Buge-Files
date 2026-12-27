@@ -39,6 +39,7 @@ class MainActivity : ComponentActivity() {
     private var saveMode = false
     private var pendingLocalNetworkAction: (() -> Unit)? = null
     private var localNetworkPromptChecked = false
+    private var externalViewMode = false
 
     private val mediaReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -102,6 +103,7 @@ class MainActivity : ComponentActivity() {
                 onOpenWith = ::openWith,
                 onOpenWithType = ::openWithType,
                 onOpenWithPackage = ::openWithPackage,
+                onEditorDismiss = { if (externalViewMode) finish() },
                 onInstallApk = ::installApk,
                 onInstallApkWithProfiles = ::installApkWithProfiles,
                 onInstallApkFiles = ::installApkFiles,
@@ -118,12 +120,14 @@ class MainActivity : ComponentActivity() {
                 }
             )
         }
+        externalViewMode = intent?.action == Intent.ACTION_VIEW
         if (savedInstanceState == null) handleViewIntent(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        externalViewMode = intent.action == Intent.ACTION_VIEW
         handleViewIntent(intent)
     }
 
