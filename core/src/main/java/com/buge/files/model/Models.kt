@@ -176,7 +176,7 @@ data class AppSettings(
     val compactSearchButton: Boolean = false,
     val pillNavigation: Boolean = false,
     val defaultDestination: AppDestination = AppDestination.BROWSE,
-    val fabStyle: FabStyle = FabStyle.EXTENDED,
+    val fabStyle: FabStyle = FabStyle.MENU,
     val pureBlack: Boolean = false,
     val useSystemFont: Boolean = false,
     val autoRemount: Boolean = false,

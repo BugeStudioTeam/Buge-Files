@@ -90,7 +90,7 @@ class SettingsRepository(private val context: Context) {
             compactSearchButton = prefs[Keys.compactSearchButton] ?: false,
             pillNavigation = prefs[Keys.pillNavigation] ?: false,
             defaultDestination = enumValue(prefs[Keys.defaultDestination], AppDestination.BROWSE),
-            fabStyle = enumValue(prefs[Keys.fabStyle], FabStyle.EXTENDED),
+            fabStyle = enumValue(prefs[Keys.fabStyle], FabStyle.MENU),
             pureBlack = prefs[Keys.pureBlack] ?: false,
             useSystemFont = prefs[Keys.useSystemFont] ?: false,
             autoRemount = prefs[Keys.autoRemount] ?: false,
