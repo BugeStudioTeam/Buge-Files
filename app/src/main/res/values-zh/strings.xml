@@ -253,4 +253,13 @@
     <string name="dual_pane_pick_folder">选择文件夹</string>
     <string name="dual_pane_pick_folder_sub">为第二个窗格选择一个文件夹。</string>
     <string name="dual_pane_select">选择文件夹</string>
+    <string name="highlight_last_visited">高亮上次访问的文件夹</string>
+    <string name="highlight_last_visited_summary">高亮刚刚离开的文件夹</string>
+    <string name="keep_search_on_enter">搜索后保持搜索</string>
+    <string name="keep_search_on_enter_summary">隐藏键盘而不是关闭搜索</string>
+    <string name="extract">解压</string>
+    <string name="open_with">打开方式</string>
+    <string name="open_as">以…打开</string>
+    <string name="no_results">没有结果</string>
+    <string name="no_results_sub">尝试其他搜索词。</string>
 </resources>
