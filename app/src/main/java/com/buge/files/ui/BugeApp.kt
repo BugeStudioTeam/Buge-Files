@@ -263,9 +263,11 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -992,7 +994,10 @@ fun BugeApp(
                 language = language,
                 canUndo = viewModel.editorUndoStack.isNotEmpty(),
                 canRedo = viewModel.editorRedoStack.isNotEmpty(),
+                selectionStart = viewModel.editorSelectionStart,
+                selectionEnd = viewModel.editorSelectionEnd,
                 onContentChange = viewModel::updateEditorText,
+                onSelectionChange = viewModel::updateEditorSelection,
                 onUndo = viewModel::undoEditor,
                 onRedo = viewModel::redoEditor,
                 onFormatChange = viewModel::updateEditorFormat,
@@ -3923,7 +3928,7 @@ private fun SignatureDialog(title: String, signatures: List<String>, language: A
 }
 
 @Composable
-private fun CodeEditorScreen(file: FileEntry, content: String, format: String, loading: Boolean, language: AppLanguage, canUndo: Boolean, canRedo: Boolean, onContentChange: (String) -> Unit, onUndo: () -> Unit, onRedo: () -> Unit, onFormatChange: (String) -> Unit, onSave: () -> Unit, onSaveAs: (String) -> Unit, onExport: (String) -> Unit, onDismiss: () -> Unit) {
+private fun CodeEditorScreen(file: FileEntry, content: String, format: String, loading: Boolean, language: AppLanguage, canUndo: Boolean, canRedo: Boolean, selectionStart: Int, selectionEnd: Int, onContentChange: (String) -> Unit, onSelectionChange: (Int, Int) -> Unit, onUndo: () -> Unit, onRedo: () -> Unit, onFormatChange: (String) -> Unit, onSave: () -> Unit, onSaveAs: (String) -> Unit, onExport: (String) -> Unit, onDismiss: () -> Unit) {
     var showSearch by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var showMore by rememberSaveable { mutableStateOf(false) }
@@ -4062,9 +4067,17 @@ private fun CodeEditorScreen(file: FileEntry, content: String, format: String, l
                                     }
                                     .horizontalScroll(horizontalScroll)
                             ) {
+                                val maxSelection = content.length
+                                val selection = TextRange(
+                                    selectionStart.coerceIn(0, maxSelection),
+                                    selectionEnd.coerceIn(0, maxSelection)
+                                )
                                 BasicTextField(
-                                    value = content,
-                                    onValueChange = { if (it != content) onContentChange(it) },
+                                    value = TextFieldValue(content, selection),
+                                    onValueChange = { value ->
+                                        if (value.text != content) onContentChange(value.text)
+                                        onSelectionChange(value.selection.start, value.selection.end)
+                                    },
                                     modifier = Modifier.widthIn(min = editorMinWidth).padding(horizontal = 16.dp, vertical = 16.dp),
                                     textStyle = editorStyle,
                                     singleLine = false,
