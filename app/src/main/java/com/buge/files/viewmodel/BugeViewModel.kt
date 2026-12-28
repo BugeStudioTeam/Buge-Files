@@ -191,6 +191,10 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         private set
     var editorFormat by mutableStateOf("Text")
         private set
+    var editorSelectionStart by mutableStateOf(0)
+        private set
+    var editorSelectionEnd by mutableStateOf(0)
+        private set
     var editorUndoStack by mutableStateOf<List<String>>(emptyList())
         private set
     var editorRedoStack by mutableStateOf<List<String>>(emptyList())
@@ -1618,6 +1622,8 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         editorTarget = entry
         editorText = ""
         editorFormat = entry.detectedEditorFormat()
+        editorSelectionStart = 0
+        editorSelectionEnd = 0
         editorUndoStack = emptyList()
         editorRedoStack = emptyList()
         editorLoading = true
@@ -1642,6 +1648,13 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         editorUndoStack = (editorUndoStack + editorText).takeLast(100)
         editorRedoStack = emptyList()
         editorText = value
+        editorSelectionStart = editorSelectionStart.coerceIn(0, value.length)
+        editorSelectionEnd = editorSelectionEnd.coerceIn(0, value.length)
+    }
+
+    fun updateEditorSelection(start: Int, end: Int) {
+        editorSelectionStart = start.coerceAtLeast(0)
+        editorSelectionEnd = end.coerceAtLeast(0)
     }
 
     fun undoEditor() {
@@ -1649,6 +1662,8 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         editorUndoStack = editorUndoStack.dropLast(1)
         editorRedoStack = editorRedoStack + editorText
         editorText = previous
+        editorSelectionStart = previous.length
+        editorSelectionEnd = previous.length
     }
 
     fun redoEditor() {
@@ -1656,6 +1671,8 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         editorRedoStack = editorRedoStack.dropLast(1)
         editorUndoStack = editorUndoStack + editorText
         editorText = next
+        editorSelectionStart = next.length
+        editorSelectionEnd = next.length
     }
 
     fun updateEditorFormat(value: String) { editorFormat = value }
@@ -1663,6 +1680,8 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         editorTarget = null
         editorText = ""
         editorFormat = "Text"
+        editorSelectionStart = 0
+        editorSelectionEnd = 0
         editorUndoStack = emptyList()
         editorRedoStack = emptyList()
         editorLoading = false
