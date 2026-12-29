@@ -155,6 +155,7 @@ import androidx.compose.material.icons.outlined.VideoFile
 import androidx.compose.material.icons.outlined.ViewCarousel
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.Checkbox
@@ -310,6 +311,7 @@ fun BugeApp(
     onOpenWith: (FileEntry) -> Unit = onOpenFile,
     onOpenWithType: (FileEntry, String) -> Unit = { entry, _ -> onOpenFile(entry) },
     onOpenWithPackage: (FileEntry, String, String) -> Unit = { entry, _, _ -> onOpenFile(entry) },
+    onRunScript: (FileEntry, ScriptPrivilege) -> Unit = { _, _ -> },
     onInstallApk: (FileEntry) -> Unit,
     onInstallApkWithProfiles: (List<FileEntry>, Set<Int>) -> Unit = { _, _ -> },
     onInstallApkFiles: (List<FileEntry>) -> Unit = {},
@@ -891,6 +893,18 @@ fun BugeApp(
                     }
                 },
                 confirmButton = { TextButton(onClick = { openAsTarget = null; openAsMime = null }) { Text(language.t("cancel")) } }
+            )
+        }
+        viewModel.scriptTarget?.let { target ->
+            ScriptDialog(
+                target = target,
+                language = language,
+                onDismiss = viewModel::dismissScriptDialog,
+                onEdit = { viewModel.editScript(target) },
+                onRun = { privilege ->
+                    viewModel.dismissScriptDialog()
+                    onRunScript(target, privilege)
+                }
             )
         }
         deleteRequest?.let { targets ->
@@ -3622,6 +3636,64 @@ private fun ArchivePasswordDialog(language: AppLanguage, onDismiss: () -> Unit, 
         confirmButton = { TextButton(onClick = { onConfirm(password) }, enabled = password.isNotEmpty()) { Text("Open") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(language.t("cancel")) } }
     )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ScriptDialog(
+    target: FileEntry,
+    language: AppLanguage,
+    onDismiss: () -> Unit,
+    onEdit: () -> Unit,
+    onRun: (ScriptPrivilege) -> Unit
+) {
+    var privilege by remember { mutableStateOf(ScriptPrivilege.NORMAL) }
+    var menuExpanded by remember { mutableStateOf(false) }
+    BasicAlertDialog(onDismissRequest = onDismiss) {
+        Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(target.name, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        target.uri.path ?: target.uri.toString(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column {
+                        Text(language.t("script_privilege"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Box {
+                            TextButton(onClick = { menuExpanded = true }) {
+                                Text(privilegeLabel(language, privilege), maxLines = 1)
+                                Icon(Icons.Outlined.ArrowDropDown, null)
+                            }
+                            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                                ScriptPrivilege.entries.forEach { option ->
+                                    DropdownMenuItem(
+                                        text = { Text(privilegeLabel(language, option)) },
+                                        onClick = { privilege = option; menuExpanded = false }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        FilledTonalButton(onClick = { onRun(privilege) }) { Text(language.t("run")) }
+                        TextButton(onClick = onEdit) { Text(language.t("edit")) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun privilegeLabel(language: AppLanguage, privilege: ScriptPrivilege): String = when (privilege) {
+    ScriptPrivilege.NORMAL -> language.t("privilege_normal")
+    ScriptPrivilege.SHIZUKU -> language.t("privilege_shizuku")
+    ScriptPrivilege.ROOT -> language.t("privilege_root")
 }
 
 @Composable
