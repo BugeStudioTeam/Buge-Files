@@ -103,6 +103,7 @@ class MainActivity : ComponentActivity() {
                 onOpenWith = ::openWith,
                 onOpenWithType = ::openWithType,
                 onOpenWithPackage = ::openWithPackage,
+                onRunScript = ::runScript,
                 onEditorDismiss = { if (externalViewMode) finish() },
                 onInstallApk = ::installApk,
                 onInstallApkWithProfiles = ::installApkWithProfiles,
@@ -263,6 +264,15 @@ class MainActivity : ComponentActivity() {
         }
         runCatching { startActivity(intent) }
             .onFailure { Toast.makeText(this, "No compatible app found", Toast.LENGTH_SHORT).show() }
+    }
+
+    private fun runScript(file: FileEntry, privilege: ScriptPrivilege) {
+        val path = file.uri.path
+        if (file.uri.scheme != ContentResolver.SCHEME_FILE || path.isNullOrBlank()) {
+            Toast.makeText(this, getString(R.string.script_unavailable), Toast.LENGTH_LONG).show()
+            return
+        }
+        startActivity(TerminalActivity.intent(this, path, privilege, viewModel.settings.value.rootCommand))
     }
 
     private fun openFile(file: FileEntry) {

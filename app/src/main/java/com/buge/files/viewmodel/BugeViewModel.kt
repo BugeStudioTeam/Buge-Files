@@ -201,6 +201,8 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         private set
     var archiveTarget by mutableStateOf<FileEntry?>(null)
         private set
+    var scriptTarget by mutableStateOf<FileEntry?>(null)
+        private set
     var archiveItems by mutableStateOf<List<ArchiveItem>>(emptyList())
         private set
     var archiveLoading by mutableStateOf(false)
@@ -1618,6 +1620,13 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         installCompleted = false
     }
 
+    fun dismissScriptDialog() { scriptTarget = null }
+
+    fun editScript(entry: FileEntry) {
+        scriptTarget = null
+        openTextEditor(entry)
+    }
+
     fun openTextEditor(entry: FileEntry) {
         editorTarget = entry
         editorText = ""
@@ -1858,5 +1867,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         ShizukuShell.removeBinderListener(shizukuBinderListener)
         ShizukuShell.removePermissionListener(shizukuListener)
         super.onCleared()
+    }
+}
     }
 }
