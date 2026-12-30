@@ -1869,5 +1869,3 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         super.onCleared()
     }
 }
-    }
-}
