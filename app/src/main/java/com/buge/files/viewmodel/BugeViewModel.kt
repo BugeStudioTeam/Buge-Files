@@ -1452,6 +1452,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         entry.isImageFile() -> showImage(entry)
         entry.isVideoFile() || entry.isAudioFile() -> { mediaPreview = entry; recordOpened(entry); true }
         entry.isZipContainer() -> { openArchive(entry); recordOpened(entry); true }
+        entry.isShellScript() -> { scriptTarget = entry; recordOpened(entry); true }
         entry.isEditableText() -> { openTextEditor(entry); recordOpened(entry); true }
         else -> false
     }
