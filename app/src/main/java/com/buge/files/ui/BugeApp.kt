@@ -511,7 +511,10 @@ fun BugeApp(
                                 if (selected.size == 1) renameTarget = selected.first() else bulkRenameRequest = true
                             },
                             onCompress = { showCompress = true },
-                            onShare = { onShareFiles(selected) },
+                            onShare = {
+                                val currentSelection = if (activeSecondary) viewModel.secondarySelectedEntries() else viewModel.selectedEntries()
+                                onShareFiles(currentSelection.ifEmpty { selected })
+                            },
                             onDelete = { deleteRequest = selected },
                             canFavorite = selected.any { !it.isDirectory },
                             onFavorite = { selected.filterNot { it.isDirectory }.forEach(viewModel::toggleFileFavorite) },
