@@ -20,7 +20,7 @@ import com.hierynomus.smbj.auth.AuthenticationContext
 import com.hierynomus.smbj.connection.Connection
 import com.hierynomus.smbj.session.Session
 import com.hierynomus.smbj.share.DiskShare
-import com.hierynomus.smbj.share.File as SmbFile
+import com.hierynomus.smbj.share.File as HgFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -36,7 +36,7 @@ import jcifs.CIFSContext
 import jcifs.config.PropertyConfiguration
 import jcifs.context.BaseContext
 import jcifs.smb.NtlmPasswordAuthenticator
-import jcifs.smb.SmbFile
+import jcifs.smb.SmbFile as JcifsSmbFile
 
 object SmbUri {
     const val SCHEME = "smb"
@@ -152,7 +152,7 @@ class SmbRepository(private val context: Context) {
             val entries = runCatching {
                 val context = BaseContext(PropertyConfiguration(Properties()))
                 val auth = NtlmPasswordAuthenticator(credentials.domain, credentials.username, credentials.password)
-                val base = SmbFile("smb://${credentials.host}:${credentials.port}/", context.withCredentials(auth))
+                val base = JcifsSmbFile("smb://${credentials.host}:${credentials.port}/", context.withCredentials(auth))
                 base.listFiles().orEmpty().mapNotNull { item ->
                     val name = item.name.trimEnd('/')
                     if (name.isBlank() || name.startsWith('.')) return@mapNotNull null
@@ -268,7 +268,7 @@ class SmbRepository(private val context: Context) {
         share.rmdir(path, true)
     }
 
-    private class SmbFileInputStream(private val file: SmbFile) : FilterInputStream(file.inputStream) {
+    private class SmbFileInputStream(private val file: HgFile) : FilterInputStream(file.inputStream) {
         override fun close() {
             try {
                 super.close()
