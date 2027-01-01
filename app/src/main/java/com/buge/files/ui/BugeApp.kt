@@ -3690,51 +3690,57 @@ private fun ScriptDialog(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp).basicMarquee()
                     )
                 }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            language.t("script_privilege"),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Clip,
-                            modifier = Modifier.fillMaxWidth().padding(start = 12.dp).basicMarquee()
-                        )
-                        Box {
-                            TextButton(
-                                onClick = { menuExpanded = true },
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                            ) {
-                                Text(
-                                    privilegeLabel(language, privilege),
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Clip,
-                                    modifier = Modifier.weight(1f, fill = false).basicMarquee()
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(Modifier.weight(1f)) {
+                        TextButton(
+                            onClick = { menuExpanded = true },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                privilegeLabel(language, privilege),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Clip,
+                                textAlign = TextAlign.Start,
+                                modifier = Modifier.weight(1f).basicMarquee()
+                            )
+                            Icon(Icons.Outlined.ArrowDropDown, null, modifier = Modifier.size(20.dp))
+                        }
+                        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                            ScriptPrivilege.entries.forEach { option ->
+                                DropdownMenuItem(
+                                    text = { Text(privilegeLabel(language, option)) },
+                                    onClick = { privilege = option; menuExpanded = false }
                                 )
-                                Icon(Icons.Outlined.ArrowDropDown, null, modifier = Modifier.size(20.dp))
-                            }
-                            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                                ScriptPrivilege.entries.forEach { option ->
-                                    DropdownMenuItem(
-                                        text = { Text(privilegeLabel(language, option)) },
-                                        onClick = { privilege = option; menuExpanded = false }
-                                    )
-                                }
                             }
                         }
                     }
-                    Spacer(Modifier.width(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        FilledTonalButton(
-                            onClick = { onRun(privilege) },
-                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp)
-                        ) { Text(language.t("run"), maxLines = 1) }
-                        TextButton(
-                            onClick = onEdit,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                        ) { Text(language.t("edit"), maxLines = 1) }
+                    FilledTonalButton(
+                        onClick = { onRun(privilege) },
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            language.t("run"),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Clip,
+                            modifier = Modifier.basicMarquee()
+                        )
+                    }
+                    TextButton(
+                        onClick = onEdit,
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            language.t("edit"),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Clip,
+                            modifier = Modifier.basicMarquee()
+                        )
                     }
                 }
             }
