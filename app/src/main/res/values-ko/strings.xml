@@ -293,4 +293,10 @@
     <string name="blocks">블록</string>
     <string name="accessed">액세스</string>
     <string name="changed">변경됨</string>
+    <string name="run_script">스크립트 실행</string>
+    <string name="privilege_normal">일반</string>
+    <string name="privilege_shizuku">Shizuku</string>
+    <string name="privilege_root">Root</string>
+    <string name="run">실행</string>
+    <string name="script_unavailable">이 스크립트는 직접 파일 경로 없이 실행할 수 없습니다</string>
 </resources>

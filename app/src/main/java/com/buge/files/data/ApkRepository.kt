@@ -217,3 +217,4 @@ class ApkRepository(private val context: Context) {
 }
 
 fun FileEntry.isApkPackage(): Boolean = !isDirectory && extension in setOf("apk", "apks", "apkm", "xapk")
+fun FileEntry.isShellScript(): Boolean = !isDirectory && extension == "sh"

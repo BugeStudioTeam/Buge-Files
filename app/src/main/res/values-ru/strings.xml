@@ -293,4 +293,10 @@
     <string name="blocks">Блоки</string>
     <string name="accessed">Доступ</string>
     <string name="changed">Изменено</string>
+    <string name="run_script">Запустить скрипт</string>
+    <string name="privilege_normal">Обычный</string>
+    <string name="privilege_shizuku">Shizuku</string>
+    <string name="privilege_root">Root</string>
+    <string name="run">Запустить</string>
+    <string name="script_unavailable">Этот скрипт нельзя запустить без прямого пути к файлу</string>
 </resources>
