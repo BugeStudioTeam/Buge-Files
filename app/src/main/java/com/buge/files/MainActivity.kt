@@ -432,7 +432,12 @@ class MainActivity : ComponentActivity() {
                 type = "*/*"
                 putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
             }
-        }.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }.apply {
+            clipData = ClipData.newUri(contentResolver, "files", uris.first()).apply {
+                uris.drop(1).forEach { addItem(ClipData.Item(it)) }
+            }
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
         runCatching { startActivity(Intent.createChooser(intent, "Share with")) }
             .onFailure { Toast.makeText(this, "No compatible sharing app found", Toast.LENGTH_SHORT).show() }
     }
