@@ -471,7 +471,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
     private fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 
     private fun rootDirectoryRoot(): RootLocation? =
-        if (_rootAvailable.value && _settings.value.rootAccess) RootLocation(Uri.fromFile(File("/")), "Root directory") else null
+        if (_rootAvailable.value && _settings.value.rootAccess) RootLocation(Uri.fromFile(File("/")), _settings.value.language.resolved().t("root_directory")) else null
 
     fun refreshStorageRoots() {
         updateVisibleRoots()
@@ -532,7 +532,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
     private fun directRoot(): RootLocation? {
         val root = runCatching { File("/sdcard").canonicalFile }.getOrNull() ?: return null
         val accessible = (root.exists() && root.isDirectory) || _directStorageAvailable.value || shizukuReady()
-        return root.takeIf { accessible }?.let { RootLocation(Uri.fromFile(it), "Internal storage") }
+        return root.takeIf { accessible }?.let { RootLocation(Uri.fromFile(it), _settings.value.language.resolved().t("internal_storage")) }
     }
     private fun applyStartupPath(settings: AppSettings) {
         val defaultDestination = settings.defaultDestination
