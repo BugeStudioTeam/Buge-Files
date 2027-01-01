@@ -29,10 +29,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import rikka.shizuku.Shizuku
 
 data class BrowseScrollPosition(val index: Int, val offset: Int)
 data class ApkInstallPrompt(val files: List<FileEntry>, val profiles: List<AndroidUserProfile>, val selected: Set<Int>)
+data class EditorSnapshot(val text: String, val selectionStart: Int, val selectionEnd: Int)
 
 private data class ArchiveReturn(val root: RootLocation?, val path: List<RootLocation>, val archiveUri: Uri? = null, val directoryUri: Uri? = null)
 
@@ -195,9 +197,9 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         private set
     var editorSelectionEnd by mutableStateOf(0)
         private set
-    var editorUndoStack by mutableStateOf<List<String>>(emptyList())
+    var editorUndoStack by mutableStateOf<List<EditorSnapshot>>(emptyList())
         private set
-    var editorRedoStack by mutableStateOf<List<String>>(emptyList())
+    var editorRedoStack by mutableStateOf<List<EditorSnapshot>>(emptyList())
         private set
     var archiveTarget by mutableStateOf<FileEntry?>(null)
         private set
@@ -309,6 +311,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         detectRootAccess()
         viewModelScope.launch { settingsRepository.bookmarks.collect { _bookmarks.value = it } }
         viewModelScope.launch { settingsRepository.fileFavorites.collect { _fileFavorites.value = it } }
+        restoreEditorDraft()
     }
 
     fun selectDestination(value: AppDestination) {
@@ -1628,7 +1631,56 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         openTextEditor(entry)
     }
 
+    private fun editorDraftFile() = File(getApplication<Application>().filesDir, "editor_draft.json")
+
+    private fun deleteEditorDraft() {
+        runCatching { editorDraftFile().delete() }
+    }
+
+    fun persistEditorDraft() {
+        val target = editorTarget
+        if (target == null) { deleteEditorDraft(); return }
+        runCatching {
+            val json = JSONObject()
+            json.put("uri", target.uri.toString())
+            json.put("name", target.name)
+            json.put("mime", target.mimeType)
+            json.put("directory", target.isDirectory)
+            json.put("size", target.size)
+            json.put("modified", target.lastModified)
+            json.put("text", editorText)
+            json.put("format", editorFormat)
+            json.put("selectionStart", editorSelectionStart)
+            json.put("selectionEnd", editorSelectionEnd)
+            editorDraftFile().writeText(json.toString())
+        }
+    }
+
+    private fun restoreEditorDraft() {
+        val file = editorDraftFile()
+        if (!file.exists()) return
+        runCatching {
+            val json = JSONObject(file.readText())
+            val uri = Uri.parse(json.getString("uri"))
+            val target = FileEntry(
+                uri = uri,
+                name = json.optString("name", uri.lastPathSegment ?: "file"),
+                mimeType = if (json.has("mime") && !json.isNull("mime")) json.getString("mime") else null,
+                isDirectory = false,
+                size = json.optLong("size", 0L),
+                lastModified = json.optLong("modified", 0L)
+            )
+            editorTarget = target
+            editorText = json.optString("text", "")
+            editorFormat = json.optString("format", target.detectedEditorFormat())
+            editorSelectionStart = json.optInt("selectionStart", 0).coerceIn(0, editorText.length)
+            editorSelectionEnd = json.optInt("selectionEnd", 0).coerceIn(0, editorText.length)
+            editorLoading = false
+        }
+    }
+
     fun openTextEditor(entry: FileEntry) {
+        deleteEditorDraft()
         editorTarget = entry
         editorText = ""
         editorFormat = entry.detectedEditorFormat()
@@ -1653,40 +1705,40 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun updateEditorText(value: String) {
-        if (value == editorText) return
-        editorUndoStack = (editorUndoStack + editorText).takeLast(100)
+    fun updateEditorValue(value: String, selectionStart: Int, selectionEnd: Int) {
+        if (value == editorText) {
+            editorSelectionStart = selectionStart.coerceIn(0, value.length)
+            editorSelectionEnd = selectionEnd.coerceIn(0, value.length)
+            return
+        }
+        editorUndoStack = (editorUndoStack + EditorSnapshot(editorText, editorSelectionStart, editorSelectionEnd)).takeLast(100)
         editorRedoStack = emptyList()
         editorText = value
-        editorSelectionStart = editorSelectionStart.coerceIn(0, value.length)
-        editorSelectionEnd = editorSelectionEnd.coerceIn(0, value.length)
-    }
-
-    fun updateEditorSelection(start: Int, end: Int) {
-        editorSelectionStart = start.coerceAtLeast(0)
-        editorSelectionEnd = end.coerceAtLeast(0)
+        editorSelectionStart = selectionStart.coerceIn(0, value.length)
+        editorSelectionEnd = selectionEnd.coerceIn(0, value.length)
     }
 
     fun undoEditor() {
         val previous = editorUndoStack.lastOrNull() ?: return
         editorUndoStack = editorUndoStack.dropLast(1)
-        editorRedoStack = editorRedoStack + editorText
-        editorText = previous
-        editorSelectionStart = previous.length
-        editorSelectionEnd = previous.length
+        editorRedoStack = editorRedoStack + EditorSnapshot(editorText, editorSelectionStart, editorSelectionEnd)
+        editorText = previous.text
+        editorSelectionStart = previous.selectionStart.coerceIn(0, previous.text.length)
+        editorSelectionEnd = previous.selectionEnd.coerceIn(0, previous.text.length)
     }
 
     fun redoEditor() {
         val next = editorRedoStack.lastOrNull() ?: return
         editorRedoStack = editorRedoStack.dropLast(1)
-        editorUndoStack = editorUndoStack + editorText
-        editorText = next
-        editorSelectionStart = next.length
-        editorSelectionEnd = next.length
+        editorUndoStack = editorUndoStack + EditorSnapshot(editorText, editorSelectionStart, editorSelectionEnd)
+        editorText = next.text
+        editorSelectionStart = next.selectionStart.coerceIn(0, next.text.length)
+        editorSelectionEnd = next.selectionEnd.coerceIn(0, next.text.length)
     }
 
     fun updateEditorFormat(value: String) { editorFormat = value }
     fun dismissEditor() {
+        deleteEditorDraft()
         editorTarget = null
         editorText = ""
         editorFormat = "Text"
