@@ -186,6 +186,11 @@ class MainActivity : ComponentActivity() {
 
 
 
+    override fun onStop() {
+        viewModel.persistEditorDraft()
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         if (!localNetworkPromptChecked && Build.VERSION.SDK_INT >= 37 && viewModel.roots.value.any { SmbUri.isSmb(it.uri) }) {
