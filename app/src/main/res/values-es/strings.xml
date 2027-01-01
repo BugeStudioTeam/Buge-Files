@@ -293,4 +293,11 @@
     <string name="blocks">Bloques</string>
     <string name="accessed">Accedido</string>
     <string name="changed">Cambiado</string>
+    <string name="run_script">Ejecutar script</string>
+    <string name="script_privilege">Permiso de ejecución</string>
+    <string name="privilege_normal">Normal</string>
+    <string name="privilege_shizuku">Shizuku</string>
+    <string name="privilege_root">Root</string>
+    <string name="run">Ejecutar</string>
+    <string name="script_unavailable">Este script no se puede ejecutar sin una ruta de archivo directa</string>
 </resources>

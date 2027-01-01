@@ -104,7 +104,7 @@ private fun TerminalScreen(scriptPath: String, privilege: ScriptPrivilege, rootC
         Text(
             text = output,
             color = Color.White,
-            style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 19.sp),
+            style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 15.sp),
             modifier = Modifier.fillMaxSize().verticalScroll(scrollState).padding(12.dp)
         )
     }

@@ -372,6 +372,7 @@ fun BugeApp(
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     var lastExitBackPress by remember { mutableLongStateOf(0L) }
+    var lastEditorDismiss by remember { mutableLongStateOf(0L) }
 
     LaunchedEffect(viewModel.destination, viewModel.isSearching) {
         if (viewModel.destination != AppDestination.BROWSE || viewModel.isSearching) fabMenuExpanded = false
@@ -393,6 +394,8 @@ fun BugeApp(
             viewModel.editorTarget != null -> {
                 viewModel.dismissEditor()
                 onEditorDismiss()
+                lastExitBackPress = 0L
+                lastEditorDismiss = SystemClock.elapsedRealtime()
             }
             viewModel.selection.isNotEmpty() -> viewModel.clearSelection()
             viewModel.isSearching && imeVisible -> keyboardController?.hide()
@@ -407,6 +410,7 @@ fun BugeApp(
             viewModel.hasReturnDestination() -> viewModel.leaveBrowseToPrevious()
             else -> {
                 val now = SystemClock.elapsedRealtime()
+                if (now - lastEditorDismiss <= 500L) return@BackHandler
                 if (now - lastExitBackPress <= 2000L) {
                     (context as? Activity)?.finish()
                 } else {
@@ -1022,6 +1026,8 @@ fun BugeApp(
                 onDismiss = {
                     viewModel.dismissEditor()
                     onEditorDismiss()
+                    lastExitBackPress = 0L
+                    lastEditorDismiss = SystemClock.elapsedRealtime()
                 }
             )
         }
@@ -3652,24 +3658,44 @@ private fun ScriptDialog(
     var menuExpanded by remember { mutableStateOf(false) }
     BasicAlertDialog(onDismissRequest = onDismiss) {
         Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-            Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(target.name, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(44.dp)) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Outlined.Terminal, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(24.dp))
+                        }
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(language.t("run_script"), style = MaterialTheme.typography.titleMedium)
+                        Text(target.name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
                     Text(
                         target.uri.path ?: target.uri.toString(),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 3,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)
                     )
                 }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
                     Column {
-                        Text(language.t("script_privilege"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            language.t("script_privilege"),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 12.dp)
+                        )
                         Box {
-                            TextButton(onClick = { menuExpanded = true }) {
+                            TextButton(
+                                onClick = { menuExpanded = true },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
                                 Text(privilegeLabel(language, privilege), maxLines = 1)
-                                Icon(Icons.Outlined.ArrowDropDown, null)
+                                Icon(Icons.Outlined.ArrowDropDown, null, modifier = Modifier.size(20.dp))
                             }
                             DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                                 ScriptPrivilege.entries.forEach { option ->
@@ -3681,9 +3707,15 @@ private fun ScriptDialog(
                             }
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        FilledTonalButton(onClick = { onRun(privilege) }) { Text(language.t("run")) }
-                        TextButton(onClick = onEdit) { Text(language.t("edit")) }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        FilledTonalButton(
+                            onClick = { onRun(privilege) },
+                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp)
+                        ) { Text(language.t("run"), maxLines = 1) }
+                        TextButton(
+                            onClick = onEdit,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                        ) { Text(language.t("edit"), maxLines = 1) }
                     }
                 }
             }

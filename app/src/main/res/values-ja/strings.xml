@@ -293,4 +293,11 @@
     <string name="blocks">ブロック</string>
     <string name="accessed">アクセス日時</string>
     <string name="changed">更新日時</string>
+    <string name="run_script">スクリプトを実行</string>
+    <string name="script_privilege">実行権限</string>
+    <string name="privilege_normal">通常</string>
+    <string name="privilege_shizuku">Shizuku</string>
+    <string name="privilege_root">Root</string>
+    <string name="run">実行</string>
+    <string name="script_unavailable">このスクリプトは直接のファイルパスがないと実行できません</string>
 </resources>
