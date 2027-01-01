@@ -100,6 +100,7 @@ class MainActivity : ComponentActivity() {
                 onRequestDirectStorage = ::requestDirectStorageAccess,
                 onRequestLocalNetwork = ::withLocalNetworkPermission,
                 onOpenFile = ::openFile,
+                onPickFiles = ::deliverSelections,
                 onOpenWith = ::openWith,
                 onOpenWithType = ::openWithType,
                 onOpenWithPackage = ::openWithPackage,
@@ -297,21 +298,30 @@ class MainActivity : ComponentActivity() {
             .onFailure { Toast.makeText(this, "No compatible app found", Toast.LENGTH_SHORT).show() }
     }
 
-    private fun deliverSelection(file: FileEntry) {
-        if (file.isDirectory) return
-        val uri = safeUri(file) ?: run {
-            Toast.makeText(this, "The selected file is no longer available", Toast.LENGTH_SHORT).show()
+    private fun deliverSelection(file: FileEntry) = deliverSelections(listOf(file))
+
+    private fun deliverSelections(files: List<FileEntry>) {
+        val entries = files.filter { !it.isDirectory }
+        if (entries.isEmpty()) return
+        val uris = entries.mapNotNull { safeUri(it) }
+        if (uris.isEmpty()) {
+            Toast.makeText(this, "The selected files are no longer available", Toast.LENGTH_SHORT).show()
             return
         }
-        if (uri.scheme == ContentResolver.SCHEME_CONTENT) {
-            val caller = referrer?.authority ?: callingPackage
+        val caller = referrer?.authority ?: callingPackage
+        uris.filter { it.scheme == ContentResolver.SCHEME_CONTENT }.forEach { uri ->
             if (caller != null) {
                 runCatching { grantUriPermission(caller, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             }
         }
         val result = Intent().apply {
-            data = uri
+            data = uris.first()
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        if (uris.size > 1) {
+            val clip = ClipData.newUri(contentResolver, "files", uris.first())
+            uris.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
+            result.clipData = clip
         }
         setResult(RESULT_OK, result)
         finish()
