@@ -35,6 +35,8 @@ import rikka.shizuku.Shizuku
 data class BrowseScrollPosition(val index: Int, val offset: Int)
 data class ApkInstallPrompt(val files: List<FileEntry>, val profiles: List<AndroidUserProfile>, val selected: Set<Int>)
 data class EditorSnapshot(val text: String, val selectionStart: Int, val selectionEnd: Int)
+data class OperationProgress(val title: String, val detail: String, val done: Long, val total: Long, val itemsDone: Int, val itemsTotal: Int)
+data class PasteConflictPrompt(val task: FileTask, val destination: Uri, val conflicts: List<String>)
 
 private data class ArchiveReturn(val root: RootLocation?, val path: List<RootLocation>, val archiveUri: Uri? = null, val directoryUri: Uri? = null)
 
@@ -193,6 +195,10 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         private set
     var editorFormat by mutableStateOf("Text")
         private set
+    var operationProgress by mutableStateOf<OperationProgress?>(null)
+        private set
+    var pasteConflictPrompt by mutableStateOf<PasteConflictPrompt?>(null)
+        private set
     var editorSelectionStart by mutableStateOf(0)
         private set
     var editorSelectionEnd by mutableStateOf(0)
@@ -247,6 +253,8 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         private set
     var testingSmb by mutableStateOf(false)
         private set
+    var smbError by mutableStateOf<String?>(null)
+        private set
     var updateDialogVisible by mutableStateOf(false)
         private set
     var updateChecking by mutableStateOf(false)
@@ -254,8 +262,10 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
     var updateResult by mutableStateOf<UpdateCheckResult?>(null)
         private set
 
-    fun showSmbDialog() { smbDialogVisible = true }
-    fun dismissSmbDialog() { smbDialogVisible = false }
+    fun showSmbDialog() { smbError = null; smbDialogVisible = true }
+    fun dismissSmbDialog() { smbDialogVisible = false; smbError = null }
+    fun clearSmbError() { smbError = null }
+    fun smbCredentialsFor(uri: Uri): SmbCredentials? = smbRepository.credentialsFor(uri)
 
     fun checkForUpdates() {
         if (updateChecking) return
@@ -344,17 +354,52 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
                 port = if (port > 0) port else 445
             )
             testingSmb = true
+            smbError = null
             val result = smbRepository.saveCredentials(credentials)
             testingSmb = false
             if (!result.success) {
-                showMessage(result.message)
+                smbError = result.message
                 return@launch
             }
             val uri = SmbUri.build(credentials.host, credentials.share, "", credentials.port)
             val label = credentials.displayLabel
             settingsRepository.addRoot(RootLocation(uri, label))
             selectRoot(RootLocation(uri, label), reportFailure = true)
-            showMessage("Added $label")
+            smbDialogVisible = false
+            showOperationMessage("Added $label")
+        }
+    }
+
+    fun updateSmbRoot(old: RootLocation, host: String, share: String, username: String, password: String, domain: String, port: Int) {
+        viewModelScope.launch {
+            val credentials = SmbCredentials(
+                host = host.trim(),
+                share = share.trim().trimStart('/'),
+                username = username,
+                password = password,
+                domain = domain.trim(),
+                port = if (port > 0) port else 445
+            )
+            testingSmb = true
+            smbError = null
+            val oldCredentials = smbRepository.credentialsFor(old.uri)
+            val result = smbRepository.saveCredentials(credentials)
+            testingSmb = false
+            if (!result.success) {
+                smbError = result.message
+                return@launch
+            }
+            val newUri = SmbUri.build(credentials.host, credentials.share, "", credentials.port)
+            if (oldCredentials != null && (oldCredentials.host != credentials.host || oldCredentials.share != credentials.share || oldCredentials.port != credentials.port)) {
+                smbRepository.forget(old.uri)
+            }
+            if (old.uri != newUri) settingsRepository.removeRoot(old.uri)
+            val label = credentials.displayLabel
+            settingsRepository.addRoot(RootLocation(newUri, label))
+            selectRoot(RootLocation(newUri, label), reportFailure = true)
+            smbDialogVisible = false
+            smbError = null
+            showOperationMessage("Updated $label")
         }
     }
 
@@ -1288,12 +1333,14 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
             taskRunning = true
             updateTask(task.id) { it.copy(state = TaskState.RUNNING) }
             isLoading = true
+            operationProgress = OperationProgress(_settings.value.language.resolved().t("compress"), task.archiveName.orEmpty(), 0L, 0L, 0, task.entries.size)
             val prepared = task.entries.map { entry ->
                 if (fileRepository.needsElevation(entry.uri) || entry.uri.scheme == ContentResolver.SCHEME_CONTENT) materialize(entry) ?: entry else entry
             }
             val result = advancedToolsRepository.compressArchive(prepared, destination, task.archiveName.orEmpty(), task.archiveOptions ?: ArchiveOptions())
             isLoading = false
             taskRunning = false
+            operationProgress = null
             if (result.success) showOperationMessage(result.message) else showMessage(result.message)
             if (result.success) {
                 removeTask(task.id)
@@ -1309,9 +1356,11 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
             taskRunning = true
             updateTask(task.id) { it.copy(state = TaskState.RUNNING) }
             isLoading = true
+            operationProgress = OperationProgress(_settings.value.language.resolved().t("extract"), "", 0L, 0L, 0, task.entries.size)
             var extracted = 0
             val failures = mutableListOf<String>()
-            task.entries.forEach { archive ->
+            task.entries.forEachIndexed { index, archive ->
+                operationProgress = OperationProgress(_settings.value.language.resolved().t("extract"), archive.name, 0L, 0L, index, task.entries.size)
                 val local = if (needsMaterialize(archive)) materialize(archive) ?: archive else archive
                 val result = advancedToolsRepository.extractArchive(
                     local.uri,
@@ -1322,6 +1371,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
             }
             isLoading = false
             taskRunning = false
+            operationProgress = null
             val failed = failures.size
             val message = if (failed == 0) "Extracted $extracted archive(s)" else "Extracted $extracted archive(s); $failed failed"
             if (failed == 0) showOperationMessage(message) else showMessage(message)
@@ -1334,9 +1384,27 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun runPasteTask(task: FileTask, destination: Uri) {
+    fun resolvePasteConflict(overwrite: Boolean) {
+        val prompt = pasteConflictPrompt ?: return
+        pasteConflictPrompt = null
+        runPasteTask(prompt.task, prompt.destination, overwrite)
+    }
+
+    fun dismissPasteConflict() { pasteConflictPrompt = null }
+
+    private fun runPasteTask(task: FileTask, destination: Uri, conflictResolution: Boolean? = null) {
         val content = ClipboardState(task.entries, if (task.type == TaskType.MOVE) ClipboardMode.MOVE else ClipboardMode.COPY)
         taskJob = viewModelScope.launch {
+            if (conflictResolution == null && !SmbUri.isSmb(destination)) {
+                val conflicts = withContext(Dispatchers.IO) { fileRepository.findFileConflicts(task.entries, destination) }
+                if (conflicts.isNotEmpty()) {
+                    pasteConflictPrompt = PasteConflictPrompt(task, destination, conflicts)
+                    return@launch
+                }
+            }
+            if (conflictResolution == true) {
+                withContext(Dispatchers.IO) { fileRepository.deleteFileConflicts(task.entries, destination) }
+            }
             taskRunning = true
             updateTask(task.id) { it.copy(state = TaskState.RUNNING) }
             isLoading = true
@@ -1344,9 +1412,11 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
             val language = _settings.value.language.resolved()
             val label = language.t(if (moving) "moving" else "copying")
             copyProgressNotifier.start(label, label)
+            operationProgress = OperationProgress(label, "", 0L, 0L, 0, content.entries.size)
             var notifierFailure: String? = null
             val onProgress: (Long, Long, Int, Int) -> Unit = { done, total, itemsDone, itemsTotal ->
                 copyProgressNotifier.update(label, label, done, total, itemsDone, itemsTotal)
+                operationProgress = OperationProgress(label, "", done, total, itemsDone, itemsTotal)
             }
             val smbEntries = content.entries.filter { SmbUri.isSmb(it.uri) }
             val localEntries = content.entries.filterNot { SmbUri.isSmb(it.uri) }
@@ -1371,6 +1441,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
             }
             isLoading = false
             taskRunning = false
+            operationProgress = null
             val result = when {
                 results.isEmpty() -> OperationResult(false, "No items were pasted")
                 results.any { it.success } -> OperationResult(true, results.first { it.success }.message)
