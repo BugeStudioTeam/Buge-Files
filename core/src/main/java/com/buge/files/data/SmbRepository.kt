@@ -31,6 +31,12 @@ import java.io.OutputStream
 import java.util.EnumSet
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import java.util.Properties
+import jcifs.CIFSContext
+import jcifs.config.PropertyConfiguration
+import jcifs.context.BaseContext
+import jcifs.smb.NtlmPasswordAuthenticator
+import jcifs.smb.SmbFile
 
 object SmbUri {
     const val SCHEME = "smb"
@@ -144,22 +150,14 @@ class SmbRepository(private val context: Context) {
         if (SmbUri.share(directoryUri).isBlank()) {
             val credentials = store.load(SmbUri.host(directoryUri), "") ?: return@withContext emptyList()
             val entries = runCatching {
-                val connection = client.connect(credentials.host, credentials.port)
-                try {
-                    val auth = if (credentials.domain.isBlank()) {
-                        AuthenticationContext(credentials.username, credentials.password.toCharArray(), null)
-                    } else {
-                        AuthenticationContext(credentials.username, credentials.password.toCharArray(), credentials.domain)
-                    }
-                    val session = connection.authenticate(auth)
-                    try {
-                        session.listShares().mapNotNull { item ->
-                            val name = item.shareName
-                            if (name.isBlank() || (!showHidden && name.startsWith('.'))) return@mapNotNull null
-                            FileEntry(SmbUri.build(credentials.host, name, "", credentials.port), name, null, true, 0L, 0L, 0)
-                        }
-                    } finally { runCatching { session.close() } }
-                } finally { runCatching { connection.close() } }
+                val context = BaseContext(PropertyConfiguration(Properties()))
+                val auth = NtlmPasswordAuthenticator(credentials.domain, credentials.username, credentials.password)
+                val base = SmbFile("smb://${credentials.host}:${credentials.port}/", context.withCredentials(auth))
+                base.listFiles().orEmpty().mapNotNull { item ->
+                    val name = item.name.trimEnd('/')
+                    if (name.isBlank() || name.startsWith('.')) return@mapNotNull null
+                    FileEntry(SmbUri.build(credentials.host, name, "", credentials.port), name, null, true, 0L, 0L, 0)
+                }
             }.getOrDefault(emptyList())
             return@withContext entries.sortedWith(entryComparator(sort, ascending))
         }
