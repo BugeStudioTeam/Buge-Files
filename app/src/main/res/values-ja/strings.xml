@@ -299,4 +299,17 @@
     <string name="privilege_root">Root</string>
     <string name="run">実行</string>
     <string name="script_unavailable">このスクリプトは直接のファイルパスがないと実行できません</string>
+    <string name="internal_storage">内部ストレージ</string>
+    <string name="compression_format">形式</string>
+    <string name="compression_level">圧縮レベル</string>
+    <string name="compression_method">方式</string>
+    <string name="solid_archive">ソリッドアーカイブ</string>
+    <string name="encrypt_file_names">ファイル名を暗号化</string>
+    <string name="password">パスワード</string>
+    <string name="open_as_text">テキスト</string>
+    <string name="open_as_image">画像</string>
+    <string name="open_as_video">動画</string>
+    <string name="open_as_audio">音声</string>
+    <string name="open_as_archive">アーカイブ</string>
+    <string name="open_as_any">任意</string>
 </resources>
