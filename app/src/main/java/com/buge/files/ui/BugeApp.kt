@@ -350,6 +350,7 @@ fun BugeApp(
     val keyboardController = LocalSoftwareKeyboardController.current
     val imeVisible = WindowInsets.isImeVisible
     var showRootMenu by remember { mutableStateOf(false) }
+    var editingSmbRoot by remember { mutableStateOf<RootLocation?>(null) }
     var showActions by remember { mutableStateOf(false) }
     var showTasks by remember { mutableStateOf(false) }
     var fabMenuExpanded by remember { mutableStateOf(false) }
@@ -380,6 +381,9 @@ fun BugeApp(
         if (viewModel.destination != AppDestination.BROWSE || viewModel.isSearching) fabMenuExpanded = false
     }
 
+    LaunchedEffect(viewModel.smbDialogVisible) {
+        if (!viewModel.smbDialogVisible) editingSmbRoot = null
+    }
     LaunchedEffect(viewModel.message) {
         viewModel.message?.let {
             snackbars.showSnackbar(it)
@@ -529,6 +533,11 @@ fun BugeApp(
                             onPickConfirm = {
                                 val files = selected.filter { !it.isDirectory }
                                 if (files.isNotEmpty()) onPickFiles(files)
+                            },
+                            onEditSmbRoot = { location ->
+                                editingSmbRoot = location
+                                viewModel.clearSmbError()
+                                viewModel.showSmbDialog()
                             }
                         )
                     },
@@ -844,12 +853,12 @@ fun BugeApp(
                 text = {
                     if (mime == null) {
                         val categories = listOf(
-                            OpenAsCategory("Text", "text/plain", Icons.Outlined.Description, "Plain text and source code"),
-                            OpenAsCategory("Image", "image/*", Icons.Outlined.Image, "Photos and pictures"),
-                            OpenAsCategory("Video", "video/*", Icons.Outlined.VideoFile, "Movies and video clips"),
-                            OpenAsCategory("Audio", "audio/*", Icons.Outlined.AudioFile, "Music and sound files"),
-                            OpenAsCategory("Archive", "application/zip", Icons.Outlined.Archive, "ZIP and compressed files"),
-                            OpenAsCategory("Any", "*/*", Icons.Outlined.FileOpen, "Let another app decide")
+                            OpenAsCategory(language.t("open_as_text"), "text/plain", Icons.Outlined.Description, ""),
+                            OpenAsCategory(language.t("open_as_image"), "image/*", Icons.Outlined.Image, ""),
+                            OpenAsCategory(language.t("open_as_video"), "video/*", Icons.Outlined.VideoFile, ""),
+                            OpenAsCategory(language.t("open_as_audio"), "audio/*", Icons.Outlined.AudioFile, ""),
+                            OpenAsCategory(language.t("open_as_archive"), "application/zip", Icons.Outlined.Archive, ""),
+                            OpenAsCategory(language.t("open_as_any"), "*/*", Icons.Outlined.FileOpen, "")
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             categories.forEach { category ->
@@ -864,7 +873,7 @@ fun BugeApp(
                                         Spacer(Modifier.width(12.dp))
                                         Column(Modifier.weight(1f)) {
                                             Text(category.label, style = MaterialTheme.typography.titleMedium)
-                                            Text(category.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            if (category.description.isNotBlank()) Text(category.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
                                 }
@@ -1052,14 +1061,20 @@ fun BugeApp(
             )
         }
         if (viewModel.smbDialogVisible) {
+            val editing = editingSmbRoot
             SmbConnectionDialog(
                 language = language,
                 loading = viewModel.testingSmb,
+                initial = editing?.let { viewModel.smbCredentialsFor(it.uri) },
+                error = viewModel.smbError,
                 onDismiss = viewModel::dismissSmbDialog,
                 onConnect = { host, share, user, password, domain, port ->
                     onRequestLocalNetwork {
-                        viewModel.dismissSmbDialog()
-                        viewModel.addSmbRoot(host, share, user, password, domain, port)
+                        if (editing != null) {
+                            viewModel.updateSmbRoot(editing, host, share, user, password, domain, port)
+                        } else {
+                            viewModel.addSmbRoot(host, share, user, password, domain, port)
+                        }
                     }
                 }
             )
@@ -1158,11 +1173,20 @@ fun BugeApp(
 }
 
 @Composable
-private fun RootMenuItem(location: RootLocation, currentRoot: RootLocation?, language: AppLanguage, onSelectRoot: (RootLocation) -> Unit, onRemoveRoot: (RootLocation) -> Unit) {
+private fun RootMenuItem(location: RootLocation, currentRoot: RootLocation?, language: AppLanguage, onSelectRoot: (RootLocation) -> Unit, onRemoveRoot: (RootLocation) -> Unit, onEdit: (RootLocation) -> Unit = {}) {
     DropdownMenuItem(
         text = { Text(location.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         leadingIcon = { Icon(if (location.uri == currentRoot?.uri) Icons.Outlined.FolderOpen else Icons.Outlined.Folder, null) },
-        trailingIcon = { if (location.uri.scheme != "file") IconButton(onClick = { onRemoveRoot(location) }) { Icon(Icons.Outlined.Close, language.t("remove")) } },
+        trailingIcon = {
+            if (location.uri.scheme == "smb") {
+                Row {
+                    IconButton(onClick = { onEdit(location) }) { Icon(Icons.Outlined.Edit, language.t("edit")) }
+                    IconButton(onClick = { onRemoveRoot(location) }) { Icon(Icons.Outlined.Close, language.t("remove")) }
+                }
+            } else if (location.uri.scheme != "file") {
+                IconButton(onClick = { onRemoveRoot(location) }) { Icon(Icons.Outlined.Close, language.t("remove")) }
+            }
+        },
         onClick = { onSelectRoot(location) }
     )
 }
@@ -1183,7 +1207,7 @@ private fun BugeTopBar(
     rootMenuExpanded: Boolean, onAddLocation: () -> Unit, onAddSmb: () -> Unit, onRemoveRoot: (RootLocation) -> Unit,
     onSetDefaultPage: () -> Unit, showSearchButton: Boolean = false, onSearch: () -> Unit = {},
     sortOption: SortOption = SortOption.NAME, ascending: Boolean = true, onSort: (SortOption) -> Unit = {}, onToggleAscending: () -> Unit = {},
-    pickMode: Boolean = false, onPickConfirm: () -> Unit = {}
+    pickMode: Boolean = false, onPickConfirm: () -> Unit = {}, onEditSmbRoot: (RootLocation) -> Unit = {}
 ) {
     val title = when { selectionCount > 0 -> "$selectionCount ${language.t("items")}"; else -> titleText }
     var selectionMenu by remember { mutableStateOf(false) }
@@ -1202,7 +1226,7 @@ private fun BugeTopBar(
                             compareBy<RootLocation>(
                                 {
                                     when {
-                                        it.label.equals("Internal storage", ignoreCase = true) -> 0
+                                        it.label.equals(language.t("internal_storage"), ignoreCase = true) -> 0
                                         it.uri.path == "/" -> 2
                                         else -> 1
                                     }
@@ -1212,12 +1236,12 @@ private fun BugeTopBar(
                         )
                         val addedRoots = roots.filter { it.uri.scheme != "file" }
                         topRoots.forEach { location ->
-                            RootMenuItem(location, root, language, onSelectRoot, onRemoveRoot)
+                            RootMenuItem(location, root, language, onSelectRoot, onRemoveRoot, onEditSmbRoot)
                         }
                         if (addedRoots.isNotEmpty()) {
                             HorizontalDivider()
                             addedRoots.forEach { location ->
-                                RootMenuItem(location, root, language, onSelectRoot, onRemoveRoot)
+                                RootMenuItem(location, root, language, onSelectRoot, onRemoveRoot, onEditSmbRoot)
                             }
                             HorizontalDivider()
                         } else {
@@ -3646,33 +3670,33 @@ private fun CompressArchiveDialog(language: AppLanguage, onDismiss: () -> Unit, 
         text = {
             Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(language.t("archive_name")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Text("Format", style = MaterialTheme.typography.labelLarge)
+                Text(language.t("compression_format"), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ArchiveFormat.entries.forEach { option ->
                         FilterChip(selected = format == option, onClick = { format = option }, label = { Text(option.extension.uppercase()) })
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Compression level", style = MaterialTheme.typography.labelLarge)
+                    Text(language.t("compression_level"), style = MaterialTheme.typography.labelLarge)
                     Text(level.toInt().toString(), style = MaterialTheme.typography.labelLarge)
                 }
                 Slider(value = level, onValueChange = { level = it }, valueRange = 0f..9f, steps = 8)
-                Text("Method", style = MaterialTheme.typography.labelLarge)
+                Text(language.t("compression_method"), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     methods.forEach { option ->
                         FilterChip(selected = method == option, onClick = { method = option }, label = { Text(option.value.uppercase()) })
                     }
                 }
                 if (format == ArchiveFormat.SEVEN_ZIP || format == ArchiveFormat.ZIP) {
-                    OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text("Password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text(language.t("password")) }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
                 }
                 if (format == ArchiveFormat.SEVEN_ZIP) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Solid archive", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        Text(language.t("solid_archive"), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                         BugeSwitch(checked = solid, onCheckedChange = { solid = it })
                     }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Encrypt file names", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        Text(language.t("encrypt_file_names"), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                         BugeSwitch(checked = encryptNames, onCheckedChange = { encryptNames = it }, enabled = password.isNotBlank())
                     }
                 }
@@ -3830,16 +3854,18 @@ private fun privilegeLabel(language: AppLanguage, privilege: ScriptPrivilege): S
 private fun SmbConnectionDialog(
     language: AppLanguage,
     loading: Boolean,
+    initial: SmbCredentials? = null,
+    error: String? = null,
     onDismiss: () -> Unit,
     onConnect: (String, String, String, String, String, Int) -> Unit
 ) {
-    var host by remember { mutableStateOf("") }
-    var share by remember { mutableStateOf("") }
-    var user by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var domain by remember { mutableStateOf("") }
-    var port by remember { mutableStateOf("445") }
-    val canConnect = host.isNotBlank() && share.isNotBlank() && !loading
+    var host by remember { mutableStateOf(initial?.host ?: "") }
+    var share by remember { mutableStateOf(initial?.share ?: "") }
+    var user by remember { mutableStateOf(initial?.username ?: "") }
+    var password by remember { mutableStateOf(initial?.password ?: "") }
+    var domain by remember { mutableStateOf(initial?.domain ?: "") }
+    var port by remember { mutableStateOf((initial?.port ?: 445).toString()) }
+    val canConnect = host.isNotBlank() && !loading
     AlertDialog(
         onDismissRequest = { if (!loading) onDismiss() },
         icon = { Icon(Icons.Outlined.Storage, null) },
@@ -3857,6 +3883,10 @@ private fun SmbConnectionDialog(
                 OutlinedTextField(value = domain, onValueChange = { domain = it }, label = { Text(language.t("smb_domain")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(value = port, onValueChange = { port = it.filter { c -> c.isDigit() } }, label = { Text(language.t("smb_port")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                if (!error.isNullOrBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
             }
         },
         confirmButton = {
