@@ -299,4 +299,17 @@
     <string name="privilege_root">Root</string>
     <string name="run">실행</string>
     <string name="script_unavailable">이 스크립트는 직접 파일 경로 없이 실행할 수 없습니다</string>
+    <string name="internal_storage">내부 저장소</string>
+    <string name="compression_format">형식</string>
+    <string name="compression_level">압축 수준</string>
+    <string name="compression_method">방식</string>
+    <string name="solid_archive">단일 압축 파일</string>
+    <string name="encrypt_file_names">파일 이름 암호화</string>
+    <string name="password">비밀번호</string>
+    <string name="open_as_text">텍스트</string>
+    <string name="open_as_image">이미지</string>
+    <string name="open_as_video">비디오</string>
+    <string name="open_as_audio">오디오</string>
+    <string name="open_as_archive">압축 파일</string>
+    <string name="open_as_any">모든 항목</string>
 </resources>
