@@ -42,7 +42,7 @@ object SmbUri {
         val scheme = SCHEME
         val authority = if (port != 445) "$host:$port" else host
         val builder = Uri.Builder().scheme(scheme).authority(authority)
-        builder.appendPath(share)
+        if (share.isNotBlank()) builder.appendPath(share)
         if (normalized.isNotEmpty()) normalized.split('/').forEach { builder.appendPath(it) }
         return builder.build()
     }
@@ -128,8 +128,10 @@ class SmbRepository(private val context: Context) {
                 AuthenticationContext(credentials.username, credentials.password.toCharArray(), credentials.domain)
             }
             val session = connection.authenticate(auth)
-            val share = session.connectShare(credentials.share)
-            runCatching { share.close() }
+            if (credentials.share.isNotBlank()) {
+                val share = session.connectShare(credentials.share)
+                runCatching { share.close() }
+            }
             runCatching { session.close() }
             runCatching { connection.close() }
             OperationResult(true, "Connected to ${credentials.displayLabel}")
@@ -139,6 +141,28 @@ class SmbRepository(private val context: Context) {
     }
 
     suspend fun list(directoryUri: Uri, sort: SortOption, ascending: Boolean, showHidden: Boolean): List<FileEntry> = withContext(Dispatchers.IO) {
+        if (SmbUri.share(directoryUri).isBlank()) {
+            val credentials = store.load(SmbUri.host(directoryUri), "") ?: return@withContext emptyList()
+            val entries = runCatching {
+                val connection = client.connect(credentials.host, credentials.port)
+                try {
+                    val auth = if (credentials.domain.isBlank()) {
+                        AuthenticationContext(credentials.username, credentials.password.toCharArray(), null)
+                    } else {
+                        AuthenticationContext(credentials.username, credentials.password.toCharArray(), credentials.domain)
+                    }
+                    val session = connection.authenticate(auth)
+                    try {
+                        session.listShares().mapNotNull { item ->
+                            val name = item.shareName
+                            if (name.isBlank() || (!showHidden && name.startsWith('.'))) return@mapNotNull null
+                            FileEntry(SmbUri.build(credentials.host, name, "", credentials.port), name, null, true, 0L, 0L, 0)
+                        }
+                    } finally { runCatching { session.close() } }
+                } finally { runCatching { connection.close() } }
+            }.getOrDefault(emptyList())
+            return@withContext entries.sortedWith(entryComparator(sort, ascending))
+        }
         withShare(directoryUri, retry = true) { share, credentials ->
             val relative = SmbUri.relativePath(directoryUri)
             val entries = share.list(relative).mapNotNull { item ->
