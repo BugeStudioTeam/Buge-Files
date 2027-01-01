@@ -45,4 +45,5 @@ dependencies {
     implementation(libs.p7zip)
     implementation(libs.commons.compress)
     implementation(libs.xz)
+    implementation(libs.jcifs.ng)
 }

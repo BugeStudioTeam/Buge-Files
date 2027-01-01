@@ -150,6 +150,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Vibration
 import androidx.compose.material.icons.outlined.VideoFile
@@ -309,6 +310,7 @@ fun BugeApp(
     onRequestDirectStorage: () -> Unit,
     onRequestLocalNetwork: ((() -> Unit) -> Unit) = { it() },
     onOpenFile: (FileEntry) -> Unit,
+    onPickFiles: (List<FileEntry>) -> Unit = {},
     onOpenWith: (FileEntry) -> Unit = onOpenFile,
     onOpenWithType: (FileEntry, String) -> Unit = { entry, _ -> onOpenFile(entry) },
     onOpenWithPackage: (FileEntry, String, String) -> Unit = { entry, _, _ -> onOpenFile(entry) },
@@ -348,6 +350,7 @@ fun BugeApp(
     val keyboardController = LocalSoftwareKeyboardController.current
     val imeVisible = WindowInsets.isImeVisible
     var showRootMenu by remember { mutableStateOf(false) }
+    var editingSmbRoot by remember { mutableStateOf<RootLocation?>(null) }
     var showActions by remember { mutableStateOf(false) }
     var showTasks by remember { mutableStateOf(false) }
     var fabMenuExpanded by remember { mutableStateOf(false) }
@@ -378,6 +381,9 @@ fun BugeApp(
         if (viewModel.destination != AppDestination.BROWSE || viewModel.isSearching) fabMenuExpanded = false
     }
 
+    LaunchedEffect(viewModel.smbDialogVisible) {
+        if (!viewModel.smbDialogVisible) editingSmbRoot = null
+    }
     LaunchedEffect(viewModel.message) {
         viewModel.message?.let {
             snackbars.showSnackbar(it)
@@ -424,7 +430,7 @@ fun BugeApp(
     BugeTheme(settings) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxSize()) {
-                if (wide && !settings.pillNavigation) {
+                if (!pickOnly && wide && !settings.pillNavigation) {
                     BugeNavigationRail(
                         destination = viewModel.destination,
                         language = language,
@@ -479,6 +485,10 @@ fun BugeApp(
                             onChangeView = { viewModel.setViewMode(if (settings.viewMode == ViewMode.LIST) ViewMode.GRID else ViewMode.LIST) },
                             showSearchButton = settings.compactSearchButton && !compactSearchExpanded,
                             onSearch = { compactSearchExpanded = true },
+                            sortOption = viewModel.sortOption,
+                            ascending = viewModel.ascending,
+                            onSort = viewModel::setSort,
+                            onToggleAscending = { viewModel.updateAscending(!viewModel.ascending) },
                             onClearSelection = { if (activeSecondary) viewModel.clearSecondarySelection() else viewModel.clearSelection() },
                             onSelectAll = { if (activeSecondary) viewModel.selectAllSecondary() else viewModel.selectAll() },
                             onCopy = {
@@ -518,11 +528,22 @@ fun BugeApp(
                             onRemoveRoot = viewModel::removeRoot,
                             onSetDefaultPage = {
                                 viewModel.setCurrentAsDefaultPage()
+                            },
+                            pickMode = pickOnly,
+                            onPickConfirm = {
+                                val files = selected.filter { !it.isDirectory }
+                                if (files.isNotEmpty()) onPickFiles(files)
+                            },
+                            onEditSmbRoot = { location ->
+                                editingSmbRoot = location
+                                viewModel.clearSmbError()
+                                viewModel.showSmbDialog()
                             }
                         )
                     },
                     bottomBar = {
-                        if (settings.pillNavigation) {
+                        if (pickOnly) {
+                        } else if (settings.pillNavigation) {
                             Box(Modifier.fillMaxWidth().height(0.dp).wrapContentHeight(align = Alignment.Bottom, unbounded = true).zIndex(10f)) {
                                 BugeNavigationBar(
                                     viewModel.destination,
@@ -538,7 +559,7 @@ fun BugeApp(
                         }
                     },
                     floatingActionButton = {
-                        if (viewModel.destination == AppDestination.BROWSE && currentRoot != null && !viewModel.isSearching) {
+                        if (!pickOnly && viewModel.destination == AppDestination.BROWSE && currentRoot != null && !viewModel.isSearching) {
                             AnimatedVisibility(
                                 visible = createFabVisible,
                                 modifier = Modifier.zIndex(1f).padding(bottom = if (settings.pillNavigation) 84.dp else 0.dp),
@@ -607,6 +628,7 @@ fun BugeApp(
                                         compactSearchExpanded = compactSearchExpanded,
                                         onCompactSearchExpandedChange = { compactSearchExpanded = it },
                                         bottomOverlayPadding = if (settings.pillNavigation) 88.dp else 0.dp,
+                                        pickMode = pickOnly,
                                         activeTask = activeTask,
                                         taskCount = tasks.size,
                                         selection = viewModel.selection,
@@ -656,6 +678,7 @@ fun BugeApp(
                                         compactSearchExpanded = compactSearchExpanded,
                                         onCompactSearchExpandedChange = { compactSearchExpanded = it },
                                         bottomOverlayPadding = if (settings.pillNavigation) 88.dp else 0.dp,
+                                        pickMode = pickOnly,
                                         activeTask = activeTask,
                                         taskCount = tasks.size,
                                         selection = viewModel.secondarySelection,
@@ -771,10 +794,9 @@ fun BugeApp(
 
         if (showActions) {
             SortAndViewSheet(
-                language = language, sortOption = viewModel.sortOption, ascending = viewModel.ascending,
-                viewMode = settings.viewMode, showHidden = settings.showHidden,
-                onSort = viewModel::setSort, onAscendingChange = viewModel::updateAscending,
-                onView = viewModel::setViewMode, onToggleHidden = viewModel::toggleHidden,
+                language = language,
+                showHidden = settings.showHidden,
+                onToggleHidden = viewModel::toggleHidden,
                 onDismiss = { showActions = false }
             )
         }
@@ -831,12 +853,12 @@ fun BugeApp(
                 text = {
                     if (mime == null) {
                         val categories = listOf(
-                            OpenAsCategory("Text", "text/plain", Icons.Outlined.Description, "Plain text and source code"),
-                            OpenAsCategory("Image", "image/*", Icons.Outlined.Image, "Photos and pictures"),
-                            OpenAsCategory("Video", "video/*", Icons.Outlined.VideoFile, "Movies and video clips"),
-                            OpenAsCategory("Audio", "audio/*", Icons.Outlined.AudioFile, "Music and sound files"),
-                            OpenAsCategory("Archive", "application/zip", Icons.Outlined.Archive, "ZIP and compressed files"),
-                            OpenAsCategory("Any", "*/*", Icons.Outlined.FileOpen, "Let another app decide")
+                            OpenAsCategory(language.t("open_as_text"), "text/plain", Icons.Outlined.Description, ""),
+                            OpenAsCategory(language.t("open_as_image"), "image/*", Icons.Outlined.Image, ""),
+                            OpenAsCategory(language.t("open_as_video"), "video/*", Icons.Outlined.VideoFile, ""),
+                            OpenAsCategory(language.t("open_as_audio"), "audio/*", Icons.Outlined.AudioFile, ""),
+                            OpenAsCategory(language.t("open_as_archive"), "application/zip", Icons.Outlined.Archive, ""),
+                            OpenAsCategory(language.t("open_as_any"), "*/*", Icons.Outlined.FileOpen, "")
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             categories.forEach { category ->
@@ -851,7 +873,7 @@ fun BugeApp(
                                         Spacer(Modifier.width(12.dp))
                                         Column(Modifier.weight(1f)) {
                                             Text(category.label, style = MaterialTheme.typography.titleMedium)
-                                            Text(category.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            if (category.description.isNotBlank()) Text(category.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
                                 }
@@ -946,6 +968,53 @@ fun BugeApp(
                 onDismiss = viewModel::dismissApk
             )
         }
+        viewModel.operationProgress?.let { progress ->
+            AlertDialog(
+                onDismissRequest = {},
+                title = { Text(progress.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (progress.total > 0L) {
+                            LinearProgressIndicator(
+                                progress = { (progress.done.toFloat() / progress.total.toFloat()).coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        } else {
+                            LinearProgressIndicator(Modifier.fillMaxWidth())
+                        }
+                        if (progress.detail.isNotBlank()) Text(progress.detail, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text("${progress.itemsDone}/${progress.itemsTotal}", style = MaterialTheme.typography.labelLarge)
+                        if (progress.total > 0L) {
+                            Text("${formatBytes(progress.done)} / ${formatBytes(progress.total)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                },
+                confirmButton = {}
+            )
+        }
+        viewModel.pasteConflictPrompt?.let { prompt ->
+            AlertDialog(
+                onDismissRequest = viewModel::dismissPasteConflict,
+                title = { Text("File conflicts") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("${prompt.conflicts.size} file(s) already exist in the destination.")
+                        LazyColumn(Modifier.heightIn(max = 220.dp)) {
+                            items(prompt.conflicts) { name ->
+                                Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { viewModel.resolvePasteConflict(true) }) { Text("Overwrite") } },
+                dismissButton = {
+                    Row {
+                        TextButton(onClick = { viewModel.resolvePasteConflict(false) }) { Text("Keep both") }
+                        TextButton(onClick = viewModel::dismissPasteConflict) { Text(language.t("cancel")) }
+                    }
+                }
+            )
+        }
         viewModel.apkInstallPrompt?.let { prompt ->
             var selectedProfileIds by remember(prompt) { mutableStateOf(prompt.selected) }
             AlertDialog(
@@ -992,14 +1061,20 @@ fun BugeApp(
             )
         }
         if (viewModel.smbDialogVisible) {
+            val editing = editingSmbRoot
             SmbConnectionDialog(
                 language = language,
                 loading = viewModel.testingSmb,
+                initial = editing?.let { viewModel.smbCredentialsFor(it.uri) },
+                error = viewModel.smbError,
                 onDismiss = viewModel::dismissSmbDialog,
                 onConnect = { host, share, user, password, domain, port ->
                     onRequestLocalNetwork {
-                        viewModel.dismissSmbDialog()
-                        viewModel.addSmbRoot(host, share, user, password, domain, port)
+                        if (editing != null) {
+                            viewModel.updateSmbRoot(editing, host, share, user, password, domain, port)
+                        } else {
+                            viewModel.addSmbRoot(host, share, user, password, domain, port)
+                        }
                     }
                 }
             )
@@ -1015,8 +1090,7 @@ fun BugeApp(
                 canRedo = viewModel.editorRedoStack.isNotEmpty(),
                 selectionStart = viewModel.editorSelectionStart,
                 selectionEnd = viewModel.editorSelectionEnd,
-                onContentChange = viewModel::updateEditorText,
-                onSelectionChange = viewModel::updateEditorSelection,
+                onContentChange = viewModel::updateEditorValue,
                 onUndo = viewModel::undoEditor,
                 onRedo = viewModel::redoEditor,
                 onFormatChange = viewModel::updateEditorFormat,
@@ -1099,11 +1173,20 @@ fun BugeApp(
 }
 
 @Composable
-private fun RootMenuItem(location: RootLocation, currentRoot: RootLocation?, language: AppLanguage, onSelectRoot: (RootLocation) -> Unit, onRemoveRoot: (RootLocation) -> Unit) {
+private fun RootMenuItem(location: RootLocation, currentRoot: RootLocation?, language: AppLanguage, onSelectRoot: (RootLocation) -> Unit, onRemoveRoot: (RootLocation) -> Unit, onEdit: (RootLocation) -> Unit = {}) {
     DropdownMenuItem(
         text = { Text(location.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         leadingIcon = { Icon(if (location.uri == currentRoot?.uri) Icons.Outlined.FolderOpen else Icons.Outlined.Folder, null) },
-        trailingIcon = { if (location.uri.scheme != "file") IconButton(onClick = { onRemoveRoot(location) }) { Icon(Icons.Outlined.Close, language.t("remove")) } },
+        trailingIcon = {
+            if (location.uri.scheme == "smb") {
+                Row {
+                    IconButton(onClick = { onEdit(location) }) { Icon(Icons.Outlined.Edit, language.t("edit")) }
+                    IconButton(onClick = { onRemoveRoot(location) }) { Icon(Icons.Outlined.Close, language.t("remove")) }
+                }
+            } else if (location.uri.scheme != "file") {
+                IconButton(onClick = { onRemoveRoot(location) }) { Icon(Icons.Outlined.Close, language.t("remove")) }
+            }
+        },
         onClick = { onSelectRoot(location) }
     )
 }
@@ -1122,11 +1205,14 @@ private fun BugeTopBar(
     canOpenWith: Boolean, onOpenWith: () -> Unit, onOpenAs: () -> Unit,
     canInstallApks: Boolean = false, onInstallApks: () -> Unit = {},
     rootMenuExpanded: Boolean, onAddLocation: () -> Unit, onAddSmb: () -> Unit, onRemoveRoot: (RootLocation) -> Unit,
-    onSetDefaultPage: () -> Unit, showSearchButton: Boolean = false, onSearch: () -> Unit = {}
+    onSetDefaultPage: () -> Unit, showSearchButton: Boolean = false, onSearch: () -> Unit = {},
+    sortOption: SortOption = SortOption.NAME, ascending: Boolean = true, onSort: (SortOption) -> Unit = {}, onToggleAscending: () -> Unit = {},
+    pickMode: Boolean = false, onPickConfirm: () -> Unit = {}, onEditSmbRoot: (RootLocation) -> Unit = {}
 ) {
     val title = when { selectionCount > 0 -> "$selectionCount ${language.t("items")}"; else -> titleText }
     var selectionMenu by remember { mutableStateOf(false) }
     var overflowMenu by remember { mutableStateOf(false) }
+    var sortMenu by remember { mutableStateOf(false) }
     CenterAlignedTopAppBar(
         title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         navigationIcon = {
@@ -1140,7 +1226,7 @@ private fun BugeTopBar(
                             compareBy<RootLocation>(
                                 {
                                     when {
-                                        it.label.equals("Internal storage", ignoreCase = true) -> 0
+                                        it.label.equals(language.t("internal_storage"), ignoreCase = true) -> 0
                                         it.uri.path == "/" -> 2
                                         else -> 1
                                     }
@@ -1150,12 +1236,12 @@ private fun BugeTopBar(
                         )
                         val addedRoots = roots.filter { it.uri.scheme != "file" }
                         topRoots.forEach { location ->
-                            RootMenuItem(location, root, language, onSelectRoot, onRemoveRoot)
+                            RootMenuItem(location, root, language, onSelectRoot, onRemoveRoot, onEditSmbRoot)
                         }
                         if (addedRoots.isNotEmpty()) {
                             HorizontalDivider()
                             addedRoots.forEach { location ->
-                                RootMenuItem(location, root, language, onSelectRoot, onRemoveRoot)
+                                RootMenuItem(location, root, language, onSelectRoot, onRemoveRoot, onEditSmbRoot)
                             }
                             HorizontalDivider()
                         } else {
@@ -1169,6 +1255,10 @@ private fun BugeTopBar(
         },
         actions = {
             if (showBrowseControls) when {
+                pickMode && selectionCount > 0 -> {
+                    IconButton(onClick = onPickConfirm) { Icon(Icons.Outlined.Check, language.t("done")) }
+                }
+                pickMode -> Unit
                 selectionCount > 0 -> {
                     IconButton(onClick = onSelectAll) { Icon(Icons.Outlined.SelectAll, language.t("select_all")) }
                     IconButton(onClick = onCopy) { Icon(Icons.Outlined.ContentCopy, language.t("copy")) }
@@ -1194,6 +1284,25 @@ private fun BugeTopBar(
                 }
                 else -> {
                     if (showSearchButton) IconButton(onClick = onSearch) { Icon(Icons.Outlined.Search, language.t("search")) }
+                    Box {
+                        IconButton(onClick = { sortMenu = true }) { Icon(Icons.AutoMirrored.Outlined.Sort, language.t("sort")) }
+                        DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                            SortOption.entries.forEach { option ->
+                                DropdownMenuItem(
+                                    text = { Text(sortLabel(language, option)) },
+                                    leadingIcon = if (option == sortOption) ({ Icon(Icons.Outlined.Check, null) }) else null,
+                                    onClick = { sortMenu = false; onSort(option) }
+                                )
+                            }
+                            HorizontalDivider()
+                            DropdownMenuItem(
+                                text = { Text(language.t("reverse_sort")) },
+                                leadingIcon = { Icon(Icons.Outlined.SwapVert, null) },
+                                trailingIcon = { if (!ascending) Icon(Icons.Outlined.Check, null) },
+                                onClick = { sortMenu = false; onToggleAscending() }
+                            )
+                        }
+                    }
                     IconButton(onClick = onChangeView) { Icon(if (viewMode == ViewMode.LIST) Icons.Outlined.GridView else Icons.AutoMirrored.Outlined.List, language.t("view")) }
                     Box {
                         IconButton(onClick = { overflowMenu = true }) { Icon(Icons.Outlined.MoreVert, language.t("more")) }
@@ -1538,7 +1647,7 @@ private suspend fun AwaitPointerEventScope.awaitLongPressIgnoringConsumption(poi
 @Composable
 private fun BrowseScreen(
     viewModel: BugeViewModel, modifier: Modifier, language: AppLanguage, root: RootLocation?, directStorageAvailable: Boolean, path: List<RootLocation>, entries: List<FileEntry>,
-    searchActive: Boolean, searchPath: String?, isLoading: Boolean, viewMode: ViewMode, compact: Boolean, showThumbnails: Boolean, showParentItem: Boolean, compactSearch: Boolean, compactSearchExpanded: Boolean, onCompactSearchExpandedChange: (Boolean) -> Unit, bottomOverlayPadding: Dp = 0.dp, activeTask: FileTask?, taskCount: Int, isBookmarked: Boolean, collapseOnSearch: Boolean,
+    searchActive: Boolean, searchPath: String?, isLoading: Boolean, viewMode: ViewMode, compact: Boolean, showThumbnails: Boolean, showParentItem: Boolean, compactSearch: Boolean, compactSearchExpanded: Boolean, onCompactSearchExpandedChange: (Boolean) -> Unit, bottomOverlayPadding: Dp = 0.dp, pickMode: Boolean = false, activeTask: FileTask?, taskCount: Int, isBookmarked: Boolean, collapseOnSearch: Boolean,
     selection: Set<Uri>, onSelectionChange: (Set<Uri>) -> Unit,
     onRequestFolder: () -> Unit, onRequestDirectStorage: () -> Unit, selectionActive: Boolean, onOpenDirectory: (FileEntry) -> Unit, onOpenFile: (FileEntry) -> Unit,
     onToggleSelection: (FileEntry) -> Unit, isSelected: (FileEntry) -> Boolean, onInfo: (FileEntry) -> Unit,
@@ -1883,7 +1992,8 @@ private fun BrowseScreen(
                                         onNeedThumbnail = viewModel::loadThumbnail,
                                         thumbnailVersion = viewModel.thumbnailVersion,
                                         highlighted = false,
-                                        onLongPress = { onToggleSelection(it) }
+                                        onLongPress = { onToggleSelection(it) },
+                                        showInfo = !pickMode
                                     )
                                 }
                             }
@@ -1915,7 +2025,8 @@ private fun BrowseScreen(
                                         onNeedThumbnail = viewModel::loadThumbnail,
                                         thumbnailVersion = viewModel.thumbnailVersion,
                                         highlighted = false,
-                                        onLongPress = { onToggleSelection(it) }
+                                        onLongPress = { onToggleSelection(it) },
+                                        showInfo = !pickMode
                                     )
                                 }
                             }
@@ -1986,7 +2097,7 @@ private fun BrowseScreen(
                 PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = onPullRefresh, modifier = Modifier.weight(1f)) {
                     LazyColumn(state = listState, modifier = Modifier.fillMaxSize().then(listDragSelectModifier), contentPadding = PaddingValues(start = if (compact) 8.dp else 16.dp, end = if (compact) 8.dp else 16.dp, top = 4.dp, bottom = 4.dp + bottomOverlayPadding), verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 8.dp)) {
                         items(entries, key = { it.uri.toString() }) { entry ->
-                            FileListItem(entry, language, compact, isSelected(entry), selectionActive, openDirectoryFromMain, openFileFromMain, onToggleSelection, onInfo, showThumbnails = showThumbnails, thumbnailSource = viewModel::thumbnailSource, onNeedThumbnail = viewModel::loadThumbnail, thumbnailVersion = viewModel.thumbnailVersion, highlighted = highlightUri == entry.uri)
+                            FileListItem(entry, language, compact, isSelected(entry), selectionActive, openDirectoryFromMain, openFileFromMain, onToggleSelection, onInfo, showThumbnails = showThumbnails, thumbnailSource = viewModel::thumbnailSource, onNeedThumbnail = viewModel::loadThumbnail, thumbnailVersion = viewModel.thumbnailVersion, highlighted = highlightUri == entry.uri, showInfo = !pickMode)
                         }
                     }
                 }
@@ -1994,7 +2105,7 @@ private fun BrowseScreen(
                 PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = onPullRefresh, modifier = Modifier.weight(1f)) {
                     LazyVerticalGrid(state = gridState, columns = GridCells.Adaptive(if (compact) 110.dp else 145.dp), contentPadding = PaddingValues(start = if (compact) 8.dp else 16.dp, end = if (compact) 8.dp else 16.dp, top = 4.dp, bottom = 4.dp + bottomOverlayPadding), horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp), modifier = Modifier.fillMaxSize().then(gridDragSelectModifier)) {
                         items(entries, key = { it.uri.toString() }) { entry ->
-                            FileGridItem(entry, language, isSelected(entry), selectionActive, openDirectoryFromMain, openFileFromMain, onToggleSelection, onInfo, showThumbnails = showThumbnails, thumbnailSource = viewModel::thumbnailSource, onNeedThumbnail = viewModel::loadThumbnail, thumbnailVersion = viewModel.thumbnailVersion, highlighted = highlightUri == entry.uri)
+                            FileGridItem(entry, language, isSelected(entry), selectionActive, openDirectoryFromMain, openFileFromMain, onToggleSelection, onInfo, showThumbnails = showThumbnails, thumbnailSource = viewModel::thumbnailSource, onNeedThumbnail = viewModel::loadThumbnail, thumbnailVersion = viewModel.thumbnailVersion, highlighted = highlightUri == entry.uri, showInfo = !pickMode)
                         }
                     }
                 }
@@ -2094,7 +2205,7 @@ private fun EmptyFolder(language: AppLanguage, searching: Boolean) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FileListItem(entry: FileEntry, language: AppLanguage, compact: Boolean, selected: Boolean, selectionActive: Boolean, onOpenDirectory: (FileEntry) -> Unit, onOpenFile: (FileEntry) -> Unit, onToggleSelection: (FileEntry) -> Unit, onInfo: (FileEntry) -> Unit, showThumbnails: Boolean = false, thumbnailSource: (FileEntry) -> File? = { null }, onNeedThumbnail: (FileEntry) -> Unit = {}, thumbnailVersion: Int = 0, highlighted: Boolean = false, onLongPress: (FileEntry) -> Unit = {}) {
+private fun FileListItem(entry: FileEntry, language: AppLanguage, compact: Boolean, selected: Boolean, selectionActive: Boolean, onOpenDirectory: (FileEntry) -> Unit, onOpenFile: (FileEntry) -> Unit, onToggleSelection: (FileEntry) -> Unit, onInfo: (FileEntry) -> Unit, showThumbnails: Boolean = false, thumbnailSource: (FileEntry) -> File? = { null }, onNeedThumbnail: (FileEntry) -> Unit = {}, thumbnailVersion: Int = 0, highlighted: Boolean = false, onLongPress: (FileEntry) -> Unit = {}, showInfo: Boolean = true) {
     val icon = iconFor(entry)
     val container = when {
         selected -> MaterialTheme.colorScheme.secondaryContainer
@@ -2123,14 +2234,14 @@ private fun FileListItem(entry: FileEntry, language: AppLanguage, compact: Boole
                 Text(entry.name, style = if (compact) MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp, lineHeight = 15.sp) else MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(fileSecondaryText(entry, language), style = if (compact) MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp, lineHeight = 12.sp) else MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            IconButton(onClick = { onInfo(entry) }, modifier = Modifier.size(28.dp)) { Icon(Icons.Outlined.Info, language.t("details"), modifier = Modifier.size(16.dp)) }
+            if (showInfo) IconButton(onClick = { onInfo(entry) }, modifier = Modifier.size(28.dp)) { Icon(Icons.Outlined.Info, language.t("details"), modifier = Modifier.size(16.dp)) }
         }
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FileGridItem(entry: FileEntry, language: AppLanguage, selected: Boolean, selectionActive: Boolean, onOpenDirectory: (FileEntry) -> Unit, onOpenFile: (FileEntry) -> Unit, onToggleSelection: (FileEntry) -> Unit, onInfo: (FileEntry) -> Unit, showThumbnails: Boolean = false, thumbnailSource: (FileEntry) -> File? = { null }, onNeedThumbnail: (FileEntry) -> Unit = {}, thumbnailVersion: Int = 0, highlighted: Boolean = false, onLongPress: (FileEntry) -> Unit = {}) {
+private fun FileGridItem(entry: FileEntry, language: AppLanguage, selected: Boolean, selectionActive: Boolean, onOpenDirectory: (FileEntry) -> Unit, onOpenFile: (FileEntry) -> Unit, onToggleSelection: (FileEntry) -> Unit, onInfo: (FileEntry) -> Unit, showThumbnails: Boolean = false, thumbnailSource: (FileEntry) -> File? = { null }, onNeedThumbnail: (FileEntry) -> Unit = {}, thumbnailVersion: Int = 0, highlighted: Boolean = false, onLongPress: (FileEntry) -> Unit = {}, showInfo: Boolean = true) {
     val selectionMorph = remember { Animatable(if (selected) 1f else 0f) }
     LaunchedEffect(selected) { selectionMorph.animateTo(if (selected) 1f else 0f, tween(220)) }
     val itemShape = (RoundedCornerShape(16.dp).lerp(CircleShape, selectionMorph.value) as RoundedCornerShape)
@@ -2143,7 +2254,7 @@ private fun FileGridItem(entry: FileEntry, language: AppLanguage, selected: Bool
         Column(Modifier.padding(14.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 FileGlyph(iconFor(entry), entry.isDirectory, size = 36.dp, entry = entry, showThumbnails = showThumbnails, thumbnailFile = thumbnailSource(entry), versionKey = thumbnailVersion)
-                IconButton(onClick = { onInfo(entry) }, modifier = Modifier.size(30.dp)) { Icon(Icons.Outlined.MoreVert, language.t("details")) }
+                if (showInfo) IconButton(onClick = { onInfo(entry) }, modifier = Modifier.size(30.dp)) { Icon(Icons.Outlined.MoreVert, language.t("details")) }
             }
             Spacer(Modifier.height(22.dp)); Text(entry.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(4.dp)); Text(fileSecondaryText(entry, language), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
@@ -3428,26 +3539,11 @@ private fun TaskListSheet(language: AppLanguage, tasks: List<FileTask>, activeId
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-private fun SortAndViewSheet(language: AppLanguage, sortOption: SortOption, ascending: Boolean, viewMode: ViewMode, showHidden: Boolean, onSort: (SortOption) -> Unit, onAscendingChange: (Boolean) -> Unit, onView: (ViewMode) -> Unit, onToggleHidden: () -> Unit, onDismiss: () -> Unit) {
+private fun SortAndViewSheet(language: AppLanguage, showHidden: Boolean, onToggleHidden: () -> Unit, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(language.t("sort"), style = MaterialTheme.typography.headlineSmall)
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                SortOption.entries.forEachIndexed { index, option ->
-                    SortOptionRow(
-                        language = language,
-                        option = option,
-                        index = index,
-                        count = SortOption.entries.size,
-                        selected = option == sortOption,
-                        onSelect = { onSort(option) }
-                    )
-                }
-            }
-            SettingSwitch(language.t("reverse_sort"), !ascending, 0, 1, supportingText = language.t("reverse_sort_summary")) { onAscendingChange(!it) }
-            HorizontalDivider(); Text(language.t("view"), style = MaterialTheme.typography.titleLarge)
-            ChoiceRow(listOf(ViewMode.LIST to language.t("list"), ViewMode.GRID to language.t("grid")), viewMode, onView)
-            SettingSwitch(language.t("hidden"), showHidden, 0, 1) { onToggleHidden() }
+            Text(language.t("filter"), style = MaterialTheme.typography.headlineSmall)
+            SettingSwitch(language.t("hidden"), showHidden, 0, 1, supportingText = language.t("hidden_summary")) { onToggleHidden() }
         }
     }
 }
@@ -3574,33 +3670,33 @@ private fun CompressArchiveDialog(language: AppLanguage, onDismiss: () -> Unit, 
         text = {
             Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(language.t("archive_name")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Text("Format", style = MaterialTheme.typography.labelLarge)
+                Text(language.t("compression_format"), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ArchiveFormat.entries.forEach { option ->
                         FilterChip(selected = format == option, onClick = { format = option }, label = { Text(option.extension.uppercase()) })
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Compression level", style = MaterialTheme.typography.labelLarge)
+                    Text(language.t("compression_level"), style = MaterialTheme.typography.labelLarge)
                     Text(level.toInt().toString(), style = MaterialTheme.typography.labelLarge)
                 }
                 Slider(value = level, onValueChange = { level = it }, valueRange = 0f..9f, steps = 8)
-                Text("Method", style = MaterialTheme.typography.labelLarge)
+                Text(language.t("compression_method"), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     methods.forEach { option ->
                         FilterChip(selected = method == option, onClick = { method = option }, label = { Text(option.value.uppercase()) })
                     }
                 }
                 if (format == ArchiveFormat.SEVEN_ZIP || format == ArchiveFormat.ZIP) {
-                    OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text("Password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text(language.t("password")) }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
                 }
                 if (format == ArchiveFormat.SEVEN_ZIP) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Solid archive", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        Text(language.t("solid_archive"), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                         BugeSwitch(checked = solid, onCheckedChange = { solid = it })
                     }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Encrypt file names", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        Text(language.t("encrypt_file_names"), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                         BugeSwitch(checked = encryptNames, onCheckedChange = { encryptNames = it }, enabled = password.isNotBlank())
                     }
                 }
@@ -3758,16 +3854,18 @@ private fun privilegeLabel(language: AppLanguage, privilege: ScriptPrivilege): S
 private fun SmbConnectionDialog(
     language: AppLanguage,
     loading: Boolean,
+    initial: SmbCredentials? = null,
+    error: String? = null,
     onDismiss: () -> Unit,
     onConnect: (String, String, String, String, String, Int) -> Unit
 ) {
-    var host by remember { mutableStateOf("") }
-    var share by remember { mutableStateOf("") }
-    var user by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var domain by remember { mutableStateOf("") }
-    var port by remember { mutableStateOf("445") }
-    val canConnect = host.isNotBlank() && share.isNotBlank() && !loading
+    var host by remember { mutableStateOf(initial?.host ?: "") }
+    var share by remember { mutableStateOf(initial?.share ?: "") }
+    var user by remember { mutableStateOf(initial?.username ?: "") }
+    var password by remember { mutableStateOf(initial?.password ?: "") }
+    var domain by remember { mutableStateOf(initial?.domain ?: "") }
+    var port by remember { mutableStateOf((initial?.port ?: 445).toString()) }
+    val canConnect = host.isNotBlank() && !loading
     AlertDialog(
         onDismissRequest = { if (!loading) onDismiss() },
         icon = { Icon(Icons.Outlined.Storage, null) },
@@ -3785,6 +3883,10 @@ private fun SmbConnectionDialog(
                 OutlinedTextField(value = domain, onValueChange = { domain = it }, label = { Text(language.t("smb_domain")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(value = port, onValueChange = { port = it.filter { c -> c.isDigit() } }, label = { Text(language.t("smb_port")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                if (!error.isNullOrBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
             }
         },
         confirmButton = {
@@ -4058,7 +4160,7 @@ private fun SignatureDialog(title: String, signatures: List<String>, language: A
 }
 
 @Composable
-private fun CodeEditorScreen(file: FileEntry, content: String, format: String, loading: Boolean, language: AppLanguage, canUndo: Boolean, canRedo: Boolean, selectionStart: Int, selectionEnd: Int, onContentChange: (String) -> Unit, onSelectionChange: (Int, Int) -> Unit, onUndo: () -> Unit, onRedo: () -> Unit, onFormatChange: (String) -> Unit, onSave: () -> Unit, onSaveAs: (String) -> Unit, onExport: (String) -> Unit, onDismiss: () -> Unit) {
+private fun CodeEditorScreen(file: FileEntry, content: String, format: String, loading: Boolean, language: AppLanguage, canUndo: Boolean, canRedo: Boolean, selectionStart: Int, selectionEnd: Int, onContentChange: (String, Int, Int) -> Unit, onUndo: () -> Unit, onRedo: () -> Unit, onFormatChange: (String) -> Unit, onSave: () -> Unit, onSaveAs: (String) -> Unit, onExport: (String) -> Unit, onDismiss: () -> Unit) {
     var showSearch by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var showMore by rememberSaveable { mutableStateOf(false) }
@@ -4205,8 +4307,7 @@ private fun CodeEditorScreen(file: FileEntry, content: String, format: String, l
                                 BasicTextField(
                                     value = TextFieldValue(content, selection),
                                     onValueChange = { value ->
-                                        if (value.text != content) onContentChange(value.text)
-                                        onSelectionChange(value.selection.start, value.selection.end)
+                                        onContentChange(value.text, value.selection.start, value.selection.end)
                                     },
                                     modifier = Modifier.widthIn(min = editorMinWidth).padding(horizontal = 16.dp, vertical = 16.dp),
                                     textStyle = editorStyle,

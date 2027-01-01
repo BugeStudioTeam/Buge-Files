@@ -299,4 +299,17 @@
     <string name="privilege_root">Root</string>
     <string name="run">运行</string>
     <string name="script_unavailable">此脚本没有可直接运行的路径</string>
+    <string name="internal_storage">内部存储</string>
+    <string name="compression_format">格式</string>
+    <string name="compression_level">压缩级别</string>
+    <string name="compression_method">方法</string>
+    <string name="solid_archive">固实压缩包</string>
+    <string name="encrypt_file_names">加密文件名</string>
+    <string name="password">密码</string>
+    <string name="open_as_text">文本</string>
+    <string name="open_as_image">图片</string>
+    <string name="open_as_video">视频</string>
+    <string name="open_as_audio">音频</string>
+    <string name="open_as_archive">压缩包</string>
+    <string name="open_as_any">任意</string>
 </resources>

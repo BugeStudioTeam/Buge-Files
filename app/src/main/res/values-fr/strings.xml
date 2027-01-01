@@ -299,4 +299,17 @@
     <string name="privilege_root">Root</string>
     <string name="run">Exécuter</string>
     <string name="script_unavailable">Ce script ne peut pas être exécuté sans chemin de fichier direct</string>
+    <string name="internal_storage">Stockage interne</string>
+    <string name="compression_format">Format</string>
+    <string name="compression_level">Niveau de compression</string>
+    <string name="compression_method">Méthode</string>
+    <string name="solid_archive">Archive solide</string>
+    <string name="encrypt_file_names">Chiffrer les noms de fichiers</string>
+    <string name="password">Mot de passe</string>
+    <string name="open_as_text">Texte</string>
+    <string name="open_as_image">Image</string>
+    <string name="open_as_video">Vidéo</string>
+    <string name="open_as_audio">Audio</string>
+    <string name="open_as_archive">Archive</string>
+    <string name="open_as_any">Tout</string>
 </resources>

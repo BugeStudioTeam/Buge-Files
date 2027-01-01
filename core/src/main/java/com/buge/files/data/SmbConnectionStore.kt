@@ -49,15 +49,21 @@ class SmbConnectionStore(private val context: Context) {
     fun load(host: String, share: String): SmbCredentials? {
         val authority = "$host/$share"
         val prefix = keyPrefix(authority)
-        val storedHost = prefs.getString(prefix + "host", null) ?: return null
-        return SmbCredentials(
-            host = storedHost,
-            share = prefs.getString(prefix + "share", share).orEmpty(),
-            username = prefs.getString(prefix + "user", "").orEmpty(),
-            password = prefs.getString(prefix + "pass", "").orEmpty(),
-            domain = prefs.getString(prefix + "domain", "").orEmpty(),
-            port = prefs.getInt(prefix + "port", 445)
-        )
+        val storedHost = prefs.getString(prefix + "host", null)
+        if (storedHost != null) {
+            return SmbCredentials(
+                host = storedHost,
+                share = prefs.getString(prefix + "share", share).orEmpty(),
+                username = prefs.getString(prefix + "user", "").orEmpty(),
+                password = prefs.getString(prefix + "pass", "").orEmpty(),
+                domain = prefs.getString(prefix + "domain", "").orEmpty(),
+                port = prefs.getInt(prefix + "port", 445)
+            )
+        }
+        if (share.isNotBlank()) {
+            return load(host, "")?.copy(share = share)
+        }
+        return null
     }
 
     fun remove(host: String, share: String) {

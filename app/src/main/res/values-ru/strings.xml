@@ -299,4 +299,17 @@
     <string name="privilege_root">Root</string>
     <string name="run">Запустить</string>
     <string name="script_unavailable">Этот скрипт нельзя запустить без прямого пути к файлу</string>
+    <string name="internal_storage">Внутренняя память</string>
+    <string name="compression_format">Формат</string>
+    <string name="compression_level">Уровень сжатия</string>
+    <string name="compression_method">Метод</string>
+    <string name="solid_archive">Сплошной архив</string>
+    <string name="encrypt_file_names">Шифровать имена файлов</string>
+    <string name="password">Пароль</string>
+    <string name="open_as_text">Текст</string>
+    <string name="open_as_image">Изображение</string>
+    <string name="open_as_video">Видео</string>
+    <string name="open_as_audio">Аудио</string>
+    <string name="open_as_archive">Архив</string>
+    <string name="open_as_any">Любой</string>
 </resources>

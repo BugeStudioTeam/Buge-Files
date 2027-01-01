@@ -299,4 +299,17 @@
     <string name="privilege_root">Root</string>
     <string name="run">تشغيل</string>
     <string name="script_unavailable">لا يمكن تشغيل هذا البرنامج النصي بدون مسار ملف مباشر</string>
+    <string name="internal_storage">التخزين الداخلي</string>
+    <string name="compression_format">التنسيق</string>
+    <string name="compression_level">مستوى الضغط</string>
+    <string name="compression_method">الطريقة</string>
+    <string name="solid_archive">أرشيف متصل</string>
+    <string name="encrypt_file_names">تشفير أسماء الملفات</string>
+    <string name="password">كلمة المرور</string>
+    <string name="open_as_text">نص</string>
+    <string name="open_as_image">صورة</string>
+    <string name="open_as_video">فيديو</string>
+    <string name="open_as_audio">صوت</string>
+    <string name="open_as_archive">أرشيف</string>
+    <string name="open_as_any">أي</string>
 </resources>

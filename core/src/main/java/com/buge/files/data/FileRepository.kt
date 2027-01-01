@@ -714,6 +714,41 @@ class FileRepository(
         return total
     }
 
+    suspend fun findFileConflicts(entries: List<FileEntry>, destinationUri: Uri): List<String> = withContext(Dispatchers.IO) {
+        if (destinationUri.scheme != ContentResolver.SCHEME_FILE) return@withContext emptyList()
+        val destination = destinationUri.path?.let(::File)?.takeIf { it.isDirectory } ?: return@withContext emptyList()
+        val conflicts = mutableListOf<String>()
+        fun scan(source: File, destDir: File, prefix: String) {
+            val target = File(destDir, source.name)
+            val display = if (prefix.isEmpty()) source.name else "$prefix/${source.name}"
+            if (source.isDirectory) {
+                if (target.isDirectory) source.listFiles().orEmpty().forEach { scan(it, target, display) }
+            } else if (target.exists()) {
+                conflicts += display
+            }
+        }
+        entries.forEach { entry ->
+            if (entry.uri.scheme == ContentResolver.SCHEME_FILE) entry.uri.path?.let(::File)?.takeIf { it.exists() }?.let { scan(it, destination, "") }
+        }
+        conflicts
+    }
+
+    suspend fun deleteFileConflicts(entries: List<FileEntry>, destinationUri: Uri) = withContext(Dispatchers.IO) {
+        if (destinationUri.scheme != ContentResolver.SCHEME_FILE) return@withContext
+        val destination = destinationUri.path?.let(::File)?.takeIf { it.isDirectory } ?: return@withContext
+        fun remove(source: File, destDir: File) {
+            val target = File(destDir, source.name)
+            if (source.isDirectory) {
+                if (target.isDirectory) source.listFiles().orEmpty().forEach { remove(it, target) }
+            } else if (target.exists()) {
+                target.delete()
+            }
+        }
+        entries.forEach { entry ->
+            if (entry.uri.scheme == ContentResolver.SCHEME_FILE) entry.uri.path?.let(::File)?.takeIf { it.exists() }?.let { remove(it, destination) }
+        }
+    }
+
     private fun copyStream(input: java.io.InputStream, output: java.io.OutputStream, tracker: ProgressTracker, progress: () -> Unit) {
         val buffer = ByteArray(COPY_BUFFER_SIZE)
         while (true) {
@@ -751,7 +786,8 @@ class FileRepository(
     }
 
     private fun copyDirectToDirect(source: File, destination: File, tracker: ProgressTracker, progress: () -> Unit): File? {
-        val target = File(destination, uniqueDirectName(destination, source.name, source.isDirectory))
+        val existing = File(destination, source.name)
+        val target = if (source.isDirectory && existing.isDirectory) existing else File(destination, uniqueDirectName(destination, source.name, source.isDirectory))
         return try {
             if (source.isDirectory) {
                 if (!target.mkdirs()) return null
@@ -765,7 +801,9 @@ class FileRepository(
     }
 
     private fun copyDocumentToDirect(source: DocumentFile, destination: File, tracker: ProgressTracker, progress: () -> Unit): File? {
-        val target = File(destination, uniqueDirectName(destination, source.name ?: "Untitled", source.isDirectory))
+        val sourceName = source.name ?: "Untitled"
+        val existing = File(destination, sourceName)
+        val target = if (source.isDirectory && existing.isDirectory) existing else File(destination, uniqueDirectName(destination, sourceName, source.isDirectory))
         return try {
             if (source.isDirectory) {
                 if (!target.mkdirs()) return null
@@ -782,10 +820,11 @@ class FileRepository(
     }
 
     private fun copyDirectToDocument(source: File, destination: DocumentFile, tracker: ProgressTracker, progress: () -> Unit): DocumentFile? {
-        val name = uniqueDocumentName(destination, source.name, source.isDirectory)
+        val existing = destination.findFile(source.name)
+        val name = if (source.isDirectory && existing?.isDirectory == true) source.name else uniqueDocumentName(destination, source.name, source.isDirectory)
         return try {
             if (source.isDirectory) {
-                val target = destination.createDirectory(name) ?: return null
+                val target = if (existing?.isDirectory == true) existing else destination.createDirectory(name) ?: return null
                 source.listFiles().orEmpty().forEach { child -> if (copyDirectToDocument(child, target, tracker, progress) == null) return null }
                 applyLastModified(target.uri, source.lastModified())
                 target
@@ -799,10 +838,12 @@ class FileRepository(
     }
 
     private fun copyDocumentToDocument(source: DocumentFile, destination: DocumentFile, tracker: ProgressTracker, progress: () -> Unit): DocumentFile? {
-        val name = uniqueDocumentName(destination, source.name ?: "Untitled", source.isDirectory)
+        val sourceName = source.name ?: "Untitled"
+        val existing = destination.findFile(sourceName)
+        val name = if (source.isDirectory && existing?.isDirectory == true) sourceName else uniqueDocumentName(destination, sourceName, source.isDirectory)
         return try {
             if (source.isDirectory) {
-                val target = destination.createDirectory(name) ?: return null
+                val target = if (existing?.isDirectory == true) existing else destination.createDirectory(name) ?: return null
                 source.listFiles().forEach { child -> if (copyDocumentToDocument(child, target, tracker, progress) == null) return null }
                 applyLastModified(target.uri, source.lastModified())
                 target
