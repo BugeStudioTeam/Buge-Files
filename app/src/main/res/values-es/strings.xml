@@ -79,11 +79,10 @@
     <string name="theme_light">Claro</string>
     <string name="theme_dark">Oscuro</string>
     <string name="dynamic">Color dinámico</string>
-    <string name="indigo">Índigo</string>
-    <string name="ocean">Océano</string>
-    <string name="forest">Bosque</string>
-    <string name="sunset">Atardecer</string>
-    <string name="orchid">Orquídea</string>
+    <string name="maple_leaf">Hoja de arce</string>
+    <string name="green_tree">Árbol verde</string>
+    <string name="winter">Invierno</string>
+    <string name="glass">Cristal</string>
     <string name="folder">Carpeta</string>
     <string name="modified">Modificado</string>
     <string name="name">Nombre</string>
