@@ -99,68 +99,60 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.FileOpen
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Archive
-import androidx.compose.material.icons.outlined.ArrowDropDown
-import androidx.compose.material.icons.outlined.ArrowDownward
-import androidx.compose.material.icons.outlined.AudioFile
-import androidx.compose.material.icons.outlined.Bookmark
-import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Code
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.ContentCut
-import androidx.compose.material.icons.outlined.CreateNewFolder
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.DeleteSweep
-import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.ArrowForward
-import androidx.compose.material.icons.automirrored.outlined.CompareArrows
-import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
-import androidx.compose.material.icons.outlined.FileOpen
-import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.FolderOpen
-import androidx.compose.material.icons.outlined.GridView
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.InstallMobile
-import androidx.compose.material.icons.outlined.Language
-import androidx.compose.material.icons.automirrored.outlined.List
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.People
-import androidx.compose.material.icons.outlined.Pause
-import androidx.compose.material.icons.outlined.Pending
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.Redo
-import androidx.compose.material.icons.outlined.Save
-import androidx.compose.material.icons.outlined.Undo
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Security
-import androidx.compose.material.icons.outlined.SelectAll
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.automirrored.outlined.Sort
-import androidx.compose.material.icons.outlined.Storage
-import androidx.compose.material.icons.outlined.SwapVert
-import androidx.compose.material.icons.outlined.Terminal
-import androidx.compose.material.icons.outlined.Vibration
-import androidx.compose.material.icons.outlined.VideoFile
-import androidx.compose.material.icons.outlined.ViewCarousel
-import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FileOpen
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.AudioFile
+import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ContentCut
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.CompareArrows
+import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.InstallMobile
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.automirrored.rounded.List
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.People
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.Pending
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Redo
+import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Undo
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.rounded.VideoFile
+import androidx.compose.material.icons.rounded.ViewCarousel
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.CardDefaults
@@ -578,18 +570,18 @@ fun BugeApp(
                                 FabStyle.EXTENDED -> Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     ExtendedFloatingActionButton(
                                         text = { Text(language.t("new_file")) },
-                                        icon = { Icon(Icons.Outlined.Description, null) },
+                                        icon = { Icon(Icons.Rounded.Description, null) },
                                         onClick = { showCreateFile = true }
                                     )
                                     ExtendedFloatingActionButton(
                                         text = { Text(language.t("new_folder")) },
-                                        icon = { Icon(Icons.Outlined.CreateNewFolder, null) },
+                                        icon = { Icon(Icons.Rounded.CreateNewFolder, null) },
                                         onClick = { showCreateFolder = true }
                                     )
                                 }
                                 FabStyle.ICON -> Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    FloatingActionButton(onClick = { showCreateFile = true }) { Icon(Icons.Outlined.Description, language.t("new_file")) }
-                                    FloatingActionButton(onClick = { showCreateFolder = true }) { Icon(Icons.Outlined.CreateNewFolder, language.t("new_folder")) }
+                                    FloatingActionButton(onClick = { showCreateFile = true }) { Icon(Icons.Rounded.Description, language.t("new_file")) }
+                                    FloatingActionButton(onClick = { showCreateFolder = true }) { Icon(Icons.Rounded.CreateNewFolder, language.t("new_folder")) }
                                 }
                                 FabStyle.MENU -> CreateFabMenu(
                                     expanded = fabMenuExpanded,
@@ -853,7 +845,7 @@ fun BugeApp(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (mime != null) {
-                            IconButton(onClick = { openAsMime = null }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, null) }
+                            IconButton(onClick = { openAsMime = null }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, null) }
                         }
                         Text(language.t("open_as"))
                     }
@@ -861,12 +853,12 @@ fun BugeApp(
                 text = {
                     if (mime == null) {
                         val categories = listOf(
-                            OpenAsCategory(language.t("open_as_text"), "text/plain", Icons.Outlined.Description, ""),
-                            OpenAsCategory(language.t("open_as_image"), "image/*", Icons.Outlined.Image, ""),
-                            OpenAsCategory(language.t("open_as_video"), "video/*", Icons.Outlined.VideoFile, ""),
-                            OpenAsCategory(language.t("open_as_audio"), "audio/*", Icons.Outlined.AudioFile, ""),
-                            OpenAsCategory(language.t("open_as_archive"), "application/zip", Icons.Outlined.Archive, ""),
-                            OpenAsCategory(language.t("open_as_any"), "*/*", Icons.Outlined.FileOpen, "")
+                            OpenAsCategory(language.t("open_as_text"), "text/plain", Icons.Rounded.Description, ""),
+                            OpenAsCategory(language.t("open_as_image"), "image/*", Icons.Rounded.Image, ""),
+                            OpenAsCategory(language.t("open_as_video"), "video/*", Icons.Rounded.VideoFile, ""),
+                            OpenAsCategory(language.t("open_as_audio"), "audio/*", Icons.Rounded.AudioFile, ""),
+                            OpenAsCategory(language.t("open_as_archive"), "application/zip", Icons.Rounded.Archive, ""),
+                            OpenAsCategory(language.t("open_as_any"), "*/*", Icons.Rounded.FileOpen, "")
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             categories.forEach { category ->
@@ -917,7 +909,7 @@ fun BugeApp(
                                         if (app.icon != null) {
                                             androidx.compose.foundation.Image(bitmap = app.icon, contentDescription = app.label, modifier = Modifier.size(48.dp))
                                         } else {
-                                            Icon(Icons.Outlined.FileOpen, null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
+                                            Icon(Icons.Rounded.FileOpen, null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
                                         }
                                         Spacer(Modifier.height(6.dp))
                                         Text(app.label, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
@@ -946,7 +938,7 @@ fun BugeApp(
             if (targets.isNotEmpty()) {
                 AlertDialog(
                     onDismissRequest = { deleteRequest = null },
-                    icon = { Icon(Icons.Outlined.DeleteOutline, null) },
+                    icon = { Icon(Icons.Rounded.DeleteOutline, null) },
                     title = { Text(language.t("delete")) },
                     text = { Text(if (targets.size == 1) targets.first().name else "${targets.size} ${language.t("items")}") },
                     confirmButton = { TextButton(onClick = { viewModel.delete(targets); deleteRequest = null }) { Text(language.t("delete")) } },
@@ -1184,15 +1176,15 @@ fun BugeApp(
 private fun RootMenuItem(location: RootLocation, currentRoot: RootLocation?, language: AppLanguage, onSelectRoot: (RootLocation) -> Unit, onRemoveRoot: (RootLocation) -> Unit, onEdit: (RootLocation) -> Unit = {}) {
     DropdownMenuItem(
         text = { Text(location.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        leadingIcon = { Icon(if (location.uri == currentRoot?.uri) Icons.Outlined.FolderOpen else Icons.Outlined.Folder, null) },
+        leadingIcon = { Icon(if (location.uri == currentRoot?.uri) Icons.Rounded.FolderOpen else Icons.Rounded.Folder, null) },
         trailingIcon = {
             if (location.uri.scheme == "smb") {
                 Row {
-                    IconButton(onClick = { onEdit(location) }) { Icon(Icons.Outlined.Edit, language.t("edit")) }
-                    IconButton(onClick = { onRemoveRoot(location) }) { Icon(Icons.Outlined.Close, language.t("remove")) }
+                    IconButton(onClick = { onEdit(location) }) { Icon(Icons.Rounded.Edit, language.t("edit")) }
+                    IconButton(onClick = { onRemoveRoot(location) }) { Icon(Icons.Rounded.Close, language.t("remove")) }
                 }
             } else if (location.uri.scheme != "file") {
-                IconButton(onClick = { onRemoveRoot(location) }) { Icon(Icons.Outlined.Close, language.t("remove")) }
+                IconButton(onClick = { onRemoveRoot(location) }) { Icon(Icons.Rounded.Close, language.t("remove")) }
             }
         },
         onClick = { onSelectRoot(location) }
@@ -1225,9 +1217,9 @@ private fun BugeTopBar(
         title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         navigationIcon = {
             if (showBrowseControls) when {
-                selectionCount > 0 -> IconButton(onClick = onClearSelection) { Icon(Icons.Outlined.Close, language.t("done")) }
+                selectionCount > 0 -> IconButton(onClick = onClearSelection) { Icon(Icons.Rounded.Close, language.t("done")) }
                 else -> Box {
-                    FilledIconButton(onClick = onToggleRootMenu) { Icon(Icons.Outlined.FolderOpen, language.t("locations")) }
+                    FilledIconButton(onClick = onToggleRootMenu) { Icon(Icons.Rounded.FolderOpen, language.t("locations")) }
                     DropdownMenu(expanded = rootMenuExpanded, onDismissRequest = onToggleRootMenu, modifier = Modifier.widthIn(min = 260.dp, max = 360.dp)) {
                         Text(language.t("locations"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
                         val topRoots = roots.filter { it.uri.scheme == "file" }.sortedWith(
@@ -1255,8 +1247,8 @@ private fun BugeTopBar(
                         } else {
                             HorizontalDivider()
                         }
-                        DropdownMenuItem(text = { Text(language.t("add_location")) }, leadingIcon = { Icon(Icons.Outlined.Add, null) }, onClick = onAddLocation)
-                        DropdownMenuItem(text = { Text(language.t("add_smb")) }, leadingIcon = { Icon(Icons.Outlined.Storage, null) }, onClick = onAddSmb)
+                        DropdownMenuItem(text = { Text(language.t("add_location")) }, leadingIcon = { Icon(Icons.Rounded.Add, null) }, onClick = onAddLocation)
+                        DropdownMenuItem(text = { Text(language.t("add_smb")) }, leadingIcon = { Icon(Icons.Rounded.Storage, null) }, onClick = onAddSmb)
                     }
                 }
             }
@@ -1264,67 +1256,67 @@ private fun BugeTopBar(
         actions = {
             if (showBrowseControls) when {
                 pickMode && selectionCount > 0 -> {
-                    IconButton(onClick = onPickConfirm) { Icon(Icons.Outlined.Check, language.t("done")) }
+                    IconButton(onClick = onPickConfirm) { Icon(Icons.Rounded.Check, language.t("done")) }
                 }
                 pickMode -> Unit
                 selectionCount > 0 -> {
-                    IconButton(onClick = onSelectAll) { Icon(Icons.Outlined.SelectAll, language.t("select_all")) }
-                    IconButton(onClick = onCopy) { Icon(Icons.Outlined.ContentCopy, language.t("copy")) }
-                    IconButton(onClick = onCut) { Icon(Icons.Outlined.ContentCut, language.t("cut")) }
-                    if (canInstallApks) IconButton(onClick = onInstallApks) { Icon(Icons.Outlined.InstallMobile, "Install together") }
-                    IconButton(onClick = onDelete) { Icon(Icons.Outlined.DeleteOutline, language.t("delete")) }
+                    IconButton(onClick = onSelectAll) { Icon(Icons.Rounded.SelectAll, language.t("select_all")) }
+                    IconButton(onClick = onCopy) { Icon(Icons.Rounded.ContentCopy, language.t("copy")) }
+                    IconButton(onClick = onCut) { Icon(Icons.Rounded.ContentCut, language.t("cut")) }
+                    if (canInstallApks) IconButton(onClick = onInstallApks) { Icon(Icons.Rounded.InstallMobile, "Install together") }
+                    IconButton(onClick = onDelete) { Icon(Icons.Rounded.DeleteOutline, language.t("delete")) }
                     Box {
-                        IconButton(onClick = { selectionMenu = true }) { Icon(Icons.Outlined.MoreVert, language.t("details")) }
+                        IconButton(onClick = { selectionMenu = true }) { Icon(Icons.Rounded.MoreVert, language.t("details")) }
                         DropdownMenu(expanded = selectionMenu, onDismissRequest = { selectionMenu = false }) {
-                            DropdownMenuItem(text = { Text(language.t("rename_selected")) }, leadingIcon = { Icon(Icons.Outlined.Edit, null) }, onClick = { selectionMenu = false; onRename() })
+                            DropdownMenuItem(text = { Text(language.t("rename_selected")) }, leadingIcon = { Icon(Icons.Rounded.Edit, null) }, onClick = { selectionMenu = false; onRename() })
                             if (canOpenWith) {
-                                DropdownMenuItem(text = { Text(language.t("open_with")) }, leadingIcon = { Icon(Icons.Outlined.FileOpen, null) }, onClick = { selectionMenu = false; onOpenWith() })
-                                DropdownMenuItem(text = { Text(language.t("open_as")) }, leadingIcon = { Icon(Icons.Outlined.FileOpen, null) }, onClick = { selectionMenu = false; onOpenAs() })
+                                DropdownMenuItem(text = { Text(language.t("open_with")) }, leadingIcon = { Icon(Icons.Rounded.FileOpen, null) }, onClick = { selectionMenu = false; onOpenWith() })
+                                DropdownMenuItem(text = { Text(language.t("open_as")) }, leadingIcon = { Icon(Icons.Rounded.FileOpen, null) }, onClick = { selectionMenu = false; onOpenAs() })
                             }
-                            if (canFavorite) DropdownMenuItem(text = { Text(language.t("favorite")) }, leadingIcon = { Icon(Icons.Outlined.Bookmark, null) }, onClick = { selectionMenu = false; onFavorite() })
-                            if (canInstallApks) DropdownMenuItem(text = { Text("Install together") }, leadingIcon = { Icon(Icons.Outlined.FileOpen, null) }, onClick = { selectionMenu = false; onInstallApks() })
-                            if (canExtract) DropdownMenuItem(text = { Text(language.t("extract")) }, leadingIcon = { Icon(Icons.Outlined.Archive, null) }, onClick = { selectionMenu = false; onExtract() })
-                            DropdownMenuItem(text = { Text(language.t("compress")) }, leadingIcon = { Icon(Icons.Outlined.Archive, null) }, onClick = { selectionMenu = false; onCompress() })
-                            DropdownMenuItem(text = { Text(language.t("share"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }, leadingIcon = { Icon(Icons.Outlined.Share, null) }, onClick = { selectionMenu = false; onShare() })
-                            DropdownMenuItem(text = { Text(language.t("delete")) }, leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null) }, onClick = { selectionMenu = false; onDelete() })
+                            if (canFavorite) DropdownMenuItem(text = { Text(language.t("favorite")) }, leadingIcon = { Icon(Icons.Rounded.Bookmark, null) }, onClick = { selectionMenu = false; onFavorite() })
+                            if (canInstallApks) DropdownMenuItem(text = { Text("Install together") }, leadingIcon = { Icon(Icons.Rounded.FileOpen, null) }, onClick = { selectionMenu = false; onInstallApks() })
+                            if (canExtract) DropdownMenuItem(text = { Text(language.t("extract")) }, leadingIcon = { Icon(Icons.Rounded.Archive, null) }, onClick = { selectionMenu = false; onExtract() })
+                            DropdownMenuItem(text = { Text(language.t("compress")) }, leadingIcon = { Icon(Icons.Rounded.Archive, null) }, onClick = { selectionMenu = false; onCompress() })
+                            DropdownMenuItem(text = { Text(language.t("share"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }, leadingIcon = { Icon(Icons.Rounded.Share, null) }, onClick = { selectionMenu = false; onShare() })
+                            DropdownMenuItem(text = { Text(language.t("delete")) }, leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null) }, onClick = { selectionMenu = false; onDelete() })
                         }
                     }
                 }
                 else -> {
-                    if (showSearchButton) IconButton(onClick = onSearch) { Icon(Icons.Outlined.Search, language.t("search")) }
+                    if (showSearchButton) IconButton(onClick = onSearch) { Icon(Icons.Rounded.Search, language.t("search")) }
                     Box {
-                        IconButton(onClick = { sortMenu = true }) { Icon(Icons.AutoMirrored.Outlined.Sort, language.t("sort")) }
+                        IconButton(onClick = { sortMenu = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, language.t("sort")) }
                         DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                             SortOption.entries.forEach { option ->
                                 DropdownMenuItem(
                                     text = { Text(sortLabel(language, option)) },
-                                    leadingIcon = if (option == sortOption) ({ Icon(Icons.Outlined.Check, null) }) else null,
+                                    leadingIcon = if (option == sortOption) ({ Icon(Icons.Rounded.Check, null) }) else null,
                                     onClick = { sortMenu = false; onSort(option) }
                                 )
                             }
                             HorizontalDivider()
                             DropdownMenuItem(
                                 text = { Text(language.t("reverse_sort")) },
-                                leadingIcon = { Icon(Icons.Outlined.SwapVert, null) },
-                                trailingIcon = { if (!ascending) Icon(Icons.Outlined.Check, null) },
+                                leadingIcon = { Icon(Icons.Rounded.SwapVert, null) },
+                                trailingIcon = { if (!ascending) Icon(Icons.Rounded.Check, null) },
                                 onClick = { sortMenu = false; onToggleAscending() }
                             )
                         }
                     }
-                    IconButton(onClick = onChangeView) { Icon(if (viewMode == ViewMode.LIST) Icons.Outlined.GridView else Icons.AutoMirrored.Outlined.List, language.t("view")) }
+                    IconButton(onClick = onChangeView) { Icon(if (viewMode == ViewMode.LIST) Icons.Rounded.GridView else Icons.AutoMirrored.Rounded.List, language.t("view")) }
                     Box {
-                        IconButton(onClick = { overflowMenu = true }) { Icon(Icons.Outlined.MoreVert, language.t("more")) }
+                        IconButton(onClick = { overflowMenu = true }) { Icon(Icons.Rounded.MoreVert, language.t("more")) }
                         DropdownMenu(expanded = overflowMenu, onDismissRequest = { overflowMenu = false }) {
                             DropdownMenuItem(
                                 text = { Text(language.t("task_list")) },
-                                leadingIcon = { Icon(Icons.AutoMirrored.Outlined.List, null) },
+                                leadingIcon = { Icon(Icons.AutoMirrored.Rounded.List, null) },
                                 trailingIcon = { if (taskCount > 0) Text("$taskCount", style = MaterialTheme.typography.labelLarge) },
                                 onClick = { overflowMenu = false; onShowTasks() }
                             )
-                            DropdownMenuItem(text = { Text(language.t("filter")) }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Sort, null) }, onClick = { overflowMenu = false; onShowActions() })
-                            DropdownMenuItem(text = { Text(language.t("refresh")) }, leadingIcon = { Icon(Icons.Outlined.Refresh, null) }, onClick = { overflowMenu = false; onRefresh() })
-                            DropdownMenuItem(text = { Text(language.t("copy_path")) }, leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) }, onClick = { overflowMenu = false; onCopyPath() })
-                            DropdownMenuItem(text = { Text(language.t("set_as_default_page")) }, leadingIcon = { Icon(Icons.Outlined.Home, null) }, onClick = { overflowMenu = false; onSetDefaultPage() })
+                            DropdownMenuItem(text = { Text(language.t("filter")) }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Sort, null) }, onClick = { overflowMenu = false; onShowActions() })
+                            DropdownMenuItem(text = { Text(language.t("refresh")) }, leadingIcon = { Icon(Icons.Rounded.Refresh, null) }, onClick = { overflowMenu = false; onRefresh() })
+                            DropdownMenuItem(text = { Text(language.t("copy_path")) }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) }, onClick = { overflowMenu = false; onCopyPath() })
+                            DropdownMenuItem(text = { Text(language.t("set_as_default_page")) }, leadingIcon = { Icon(Icons.Rounded.Home, null) }, onClick = { overflowMenu = false; onSetDefaultPage() })
                         }
                     }
                 }
@@ -1344,18 +1336,18 @@ private fun CreateFabMenu(expanded: Boolean, language: AppLanguage, onToggle: ()
                 checked = expanded,
                 onCheckedChange = { onToggle() }
             ) {
-                Icon(if (checkedProgress > 0.5f) Icons.Filled.Close else Icons.Filled.Add, language.t("more"))
+                Icon(if (checkedProgress > 0.5f) Icons.Rounded.Close else Icons.Rounded.Add, language.t("more"))
             }
         }
     ) {
         FloatingActionButtonMenuItem(
             onClick = { onToggle(); onNewFile() },
-            icon = { Icon(Icons.Outlined.Description, null) },
+            icon = { Icon(Icons.Rounded.Description, null) },
             text = { Text(language.t("new_file"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
         )
         FloatingActionButtonMenuItem(
             onClick = { onToggle(); onNewFolder() },
-            icon = { Icon(Icons.Outlined.CreateNewFolder, null) },
+            icon = { Icon(Icons.Rounded.CreateNewFolder, null) },
             text = { Text(language.t("new_folder"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
         )
     }
@@ -1560,25 +1552,25 @@ private fun BugeNavigationRail(destination: AppDestination, language: AppLanguag
 }
 
 private fun navigationIcon(destination: AppDestination, selected: Boolean): ImageVector = if (selected) when (destination) {
-    AppDestination.BROWSE -> Icons.Filled.Folder
-    AppDestination.RECENTS -> Icons.Filled.FileOpen
-    AppDestination.FAVORITES -> Icons.Filled.Bookmark
-    AppDestination.STORAGE -> Icons.Filled.Storage
-    AppDestination.SETTINGS -> Icons.Filled.Settings
+    AppDestination.BROWSE -> Icons.Rounded.Folder
+    AppDestination.RECENTS -> Icons.Rounded.FileOpen
+    AppDestination.FAVORITES -> Icons.Rounded.Bookmark
+    AppDestination.STORAGE -> Icons.Rounded.Storage
+    AppDestination.SETTINGS -> Icons.Rounded.Settings
 } else when (destination) {
-    AppDestination.BROWSE -> Icons.Outlined.FolderOpen
-    AppDestination.RECENTS -> Icons.Outlined.FileOpen
-    AppDestination.FAVORITES -> Icons.Outlined.Bookmark
-    AppDestination.STORAGE -> Icons.Outlined.Storage
-    AppDestination.SETTINGS -> Icons.Outlined.Settings
+    AppDestination.BROWSE -> Icons.Rounded.FolderOpen
+    AppDestination.RECENTS -> Icons.Rounded.FileOpen
+    AppDestination.FAVORITES -> Icons.Rounded.BookmarkBorder
+    AppDestination.STORAGE -> Icons.Rounded.Storage
+    AppDestination.SETTINGS -> Icons.Rounded.Settings
 }
 
 private fun navigationItems(language: AppLanguage, visibleDestinations: Set<AppDestination>): List<Triple<AppDestination, ImageVector, String>> = listOf(
-    Triple(AppDestination.BROWSE, Icons.Outlined.FolderOpen, language.t("browse")),
-    Triple(AppDestination.RECENTS, Icons.Outlined.FileOpen, language.t("recents")),
-    Triple(AppDestination.FAVORITES, Icons.Outlined.Bookmark, language.t("favorites")),
-    Triple(AppDestination.STORAGE, Icons.Outlined.Storage, language.t("storage")),
-    Triple(AppDestination.SETTINGS, Icons.Outlined.Settings, language.t("settings"))
+    Triple(AppDestination.BROWSE, Icons.Rounded.FolderOpen, language.t("browse")),
+    Triple(AppDestination.RECENTS, Icons.Rounded.FileOpen, language.t("recents")),
+    Triple(AppDestination.FAVORITES, Icons.Rounded.BookmarkBorder, language.t("favorites")),
+    Triple(AppDestination.STORAGE, Icons.Rounded.Storage, language.t("storage")),
+    Triple(AppDestination.SETTINGS, Icons.Rounded.Settings, language.t("settings"))
 ).filter { it.first == AppDestination.BROWSE || it.first == AppDestination.SETTINGS || it.first in visibleDestinations }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalFoundationApi::class)
@@ -1618,12 +1610,12 @@ private fun BugeSearchBar(
                 keyboard?.hide()
             },
             placeholder = { Text(placeholder, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
-            leadingIcon = { Icon(Icons.Outlined.Search, null) },
+            leadingIcon = { Icon(Icons.Rounded.Search, null) },
             trailingIcon = {
                 if (textFieldState.text.isNotEmpty()) {
-                    IconButton(onClick = { textFieldState.setTextAndPlaceCursorAtEnd("") }) { Icon(Icons.Outlined.Close, null) }
+                    IconButton(onClick = { textFieldState.setTextAndPlaceCursorAtEnd("") }) { Icon(Icons.Rounded.Close, null) }
                 } else if (onExitSearch != null && searchBarState.currentValue == SearchBarValue.Expanded) {
-                    IconButton(onClick = onExitSearch) { Icon(Icons.Outlined.Close, "Exit search") }
+                    IconButton(onClick = onExitSearch) { Icon(Icons.Rounded.Close, "Exit search") }
                 }
             }
         )
@@ -2072,7 +2064,7 @@ private fun BrowseScreen(
                         }
                     }
                 }
-                IconButton(onClick = onToggleBookmark) { Icon(if (isBookmarked) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder, if (isBookmarked) language.t("unfavorite") else language.t("favorite")) }
+                IconButton(onClick = onToggleBookmark) { Icon(if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder, if (isBookmarked) language.t("unfavorite") else language.t("favorite")) }
             }
             val saveDestination = path.lastOrNull()?.uri ?: root?.uri
             if (saveIncoming && saveDestination != null) {
@@ -2081,7 +2073,7 @@ private fun BrowseScreen(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
                 ) {
                     Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.Archive, null)
+                        Icon(Icons.Rounded.Archive, null)
                         Spacer(Modifier.width(12.dp))
                         Text("$incomingCount ${language.t("items")} ${language.t("save_as").lowercase()}", modifier = Modifier.weight(1f))
                         FilledTonalButton(onClick = { scope.launch { onSaveIncoming(saveDestination, true) } }) { Text(language.t("save_here")) }
@@ -2101,7 +2093,7 @@ private fun BrowseScreen(
                             Text("${activeTask.entries.size} ${language.t("items")} · ${language.t("task_list")}: $taskCount", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                         }
                         FilledTonalButton(onClick = onPaste) { Text(if (activeTask.type == TaskType.COMPRESS) language.t("compress") else language.t("paste"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
-                        IconButton(onClick = onCancelTask) { Icon(Icons.Outlined.Close, language.t("cancel")) }
+                        IconButton(onClick = onCancelTask) { Icon(Icons.Rounded.Close, language.t("cancel")) }
                     }
                 }
             }
@@ -2141,7 +2133,7 @@ private fun ParentFolderRow(compact: Boolean, modifier: Modifier = Modifier, onO
     val shape = RoundedCornerShape(if (compact) 12.dp else 18.dp)
     Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = modifier.fillMaxWidth().clip(shape).clickable(onClick = onOpen)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (compact) 8.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.FolderOpen, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+            Icon(Icons.Rounded.FolderOpen, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(12.dp))
             Text("..", style = MaterialTheme.typography.titleMedium)
         }
@@ -2152,13 +2144,13 @@ private fun ParentFolderRow(compact: Boolean, modifier: Modifier = Modifier, onO
 private fun SecondaryPanePlaceholder(language: AppLanguage, onPick: () -> Unit) {
     Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.widthIn(max = 360.dp)) {
-            Icon(Icons.Outlined.FolderOpen, null, modifier = Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(Icons.Rounded.FolderOpen, null, modifier = Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(14.dp))
             Text(language.t("dual_pane_pick_folder"), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
             Spacer(Modifier.height(6.dp))
             Text(language.t("dual_pane_pick_folder_sub"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
             Spacer(Modifier.height(16.dp))
-            FilledTonalButton(onClick = onPick) { Icon(Icons.Outlined.FolderOpen, null); Spacer(Modifier.width(8.dp)); Text(language.t("dual_pane_select")) }
+            FilledTonalButton(onClick = onPick) { Icon(Icons.Rounded.FolderOpen, null); Spacer(Modifier.width(8.dp)); Text(language.t("dual_pane_select")) }
         }
     }
 }
@@ -2167,10 +2159,10 @@ private fun SecondaryPanePlaceholder(language: AppLanguage, onPick: () -> Unit) 
 private fun EmptyLocationScreen(modifier: Modifier, language: AppLanguage, onRequestFolder: () -> Unit) {
     Box(modifier.fillMaxSize().padding(28.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.widthIn(max = 430.dp)) {
-            Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = CircleShape, modifier = Modifier.size(92.dp)) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.FolderOpen, null, modifier = Modifier.size(44.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer) } }
+            Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = CircleShape, modifier = Modifier.size(92.dp)) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.FolderOpen, null, modifier = Modifier.size(44.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer) } }
             Spacer(Modifier.height(20.dp)); Text(language.t("no_folder"), style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(8.dp)); Text(language.t("choose_folder_sub"), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(24.dp)); FilledTonalButton(onClick = onRequestFolder) { Icon(Icons.Outlined.Add, null); Spacer(Modifier.width(8.dp)); Text(language.t("add_location")) }
+            Spacer(Modifier.height(24.dp)); FilledTonalButton(onClick = onRequestFolder) { Icon(Icons.Rounded.Add, null); Spacer(Modifier.width(8.dp)); Text(language.t("add_location")) }
             Spacer(Modifier.height(18.dp)); Text(language.t("access_note"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -2181,11 +2173,11 @@ private fun DirectStoragePermissionScreen(modifier: Modifier, language: AppLangu
     Box(modifier.fillMaxSize().padding(28.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.widthIn(max = 460.dp)) {
             Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = CircleShape, modifier = Modifier.size(92.dp)) {
-                Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Storage, null, modifier = Modifier.size(44.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer) }
+                Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Storage, null, modifier = Modifier.size(44.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer) }
             }
             Spacer(Modifier.height(20.dp)); Text(language.t("direct_storage"), style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(8.dp)); Text(language.t("direct_storage_sub"), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(24.dp)); FilledTonalButton(onClick = onRequestDirectStorage) { Icon(Icons.Outlined.Storage, null); Spacer(Modifier.width(8.dp)); Text(language.t("enable_storage")) }
+            Spacer(Modifier.height(24.dp)); FilledTonalButton(onClick = onRequestDirectStorage) { Icon(Icons.Rounded.Storage, null); Spacer(Modifier.width(8.dp)); Text(language.t("enable_storage")) }
             Spacer(Modifier.height(12.dp)); TextButton(onClick = onRequestSafFolder) { Text(language.t("saf_alternative")) }
         }
     }
@@ -2219,7 +2211,7 @@ private fun SearchLoadingState(language: AppLanguage, path: String? = null) {
 @Composable
 private fun EmptyFolder(language: AppLanguage, searching: Boolean) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(vertical = 58.dp)) {
-        Icon(if (searching) Icons.Outlined.Search else Icons.Outlined.FolderOpen, null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
+        Icon(if (searching) Icons.Rounded.Search else Icons.Rounded.FolderOpen, null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(14.dp)); Text(if (searching) language.t("no_results") else language.t("empty"), style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(4.dp)); Text(if (searching) language.t("no_results_sub") else language.t("empty_sub"), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp))
     }
@@ -2246,7 +2238,7 @@ private fun FileListItem(entry: FileEntry, language: AppLanguage, compact: Boole
                 if (selected) {
                     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary, modifier = Modifier.align(Alignment.BottomEnd).size(if (compact) 12.dp else 18.dp)) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Filled.Check, null, modifier = Modifier.size(if (compact) 8.dp else 12.dp), tint = MaterialTheme.colorScheme.onPrimary)
+                            Icon(Icons.Rounded.Check, null, modifier = Modifier.size(if (compact) 8.dp else 12.dp), tint = MaterialTheme.colorScheme.onPrimary)
                         }
                     }
                 }
@@ -2256,7 +2248,7 @@ private fun FileListItem(entry: FileEntry, language: AppLanguage, compact: Boole
                 Text(entry.name, style = if (compact) MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp, lineHeight = 15.sp) else MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(fileSecondaryText(entry, language), style = if (compact) MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp, lineHeight = 12.sp) else MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (showInfo) IconButton(onClick = { onInfo(entry) }, modifier = Modifier.size(28.dp)) { Icon(Icons.Outlined.Info, language.t("details"), modifier = Modifier.size(16.dp)) }
+            if (showInfo) IconButton(onClick = { onInfo(entry) }, modifier = Modifier.size(28.dp)) { Icon(Icons.Rounded.Info, language.t("details"), modifier = Modifier.size(16.dp)) }
         }
     }
 }
@@ -2276,7 +2268,7 @@ private fun FileGridItem(entry: FileEntry, language: AppLanguage, selected: Bool
         Column(Modifier.padding(14.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 FileGlyph(iconFor(entry), entry.isDirectory, size = 36.dp, entry = entry, showThumbnails = showThumbnails, thumbnailFile = thumbnailSource(entry), versionKey = thumbnailVersion)
-                if (showInfo) IconButton(onClick = { onInfo(entry) }, modifier = Modifier.size(30.dp)) { Icon(Icons.Outlined.MoreVert, language.t("details")) }
+                if (showInfo) IconButton(onClick = { onInfo(entry) }, modifier = Modifier.size(30.dp)) { Icon(Icons.Rounded.MoreVert, language.t("details")) }
             }
             Spacer(Modifier.height(22.dp)); Text(entry.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(4.dp)); Text(fileSecondaryText(entry, language), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
@@ -2415,7 +2407,7 @@ private fun loadAudioArtwork(context: Context, entry: FileEntry, file: File?): a
 @Composable
 private fun RecentsScreen(modifier: Modifier, language: AppLanguage, items: List<FileEntry>, compact: Boolean, bottomInset: Dp = 0.dp, onOpen: (FileEntry) -> Unit, onInfo: (FileEntry) -> Unit) {
     if (items.isEmpty()) {
-        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Column(horizontalAlignment = Alignment.CenterHorizontally) { Icon(Icons.Outlined.FileOpen, null, modifier = Modifier.size(54.dp), tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.height(14.dp)); Text(language.t("recent_empty"), style = MaterialTheme.typography.headlineSmall); Text(language.t("recent_sub"), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp)) } }
+        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Column(horizontalAlignment = Alignment.CenterHorizontally) { Icon(Icons.Rounded.FileOpen, null, modifier = Modifier.size(54.dp), tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.height(14.dp)); Text(language.t("recent_empty"), style = MaterialTheme.typography.headlineSmall); Text(language.t("recent_sub"), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp)) } }
     } else {
         LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp + bottomInset), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item { Text(language.t("recents"), style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(bottom = 6.dp)) }
@@ -2450,7 +2442,7 @@ private fun FavoritesScreen(modifier: Modifier, language: AppLanguage, items: Li
     if (items.isEmpty() && fileFavorites.isEmpty()) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(24.dp).widthIn(max = 360.dp)) {
-                Icon(Icons.Outlined.BookmarkBorder, null, modifier = Modifier.size(54.dp), tint = MaterialTheme.colorScheme.primary)
+                Icon(Icons.Rounded.BookmarkBorder, null, modifier = Modifier.size(54.dp), tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.height(14.dp)); Text(language.t("favorites_empty"), style = MaterialTheme.typography.headlineSmall)
                 Spacer(Modifier.height(6.dp)); Text(language.t("favorites_sub"), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -2462,9 +2454,9 @@ private fun FavoritesScreen(modifier: Modifier, language: AppLanguage, items: Li
                 val itemShape = RoundedCornerShape(if (compact) 14.dp else 20.dp)
                 Surface(shape = itemShape, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().clip(itemShape).combinedClickable(onClick = { onOpen(item) }, onLongClick = { pendingFavorite = item to false })) {
                     Row(Modifier.padding(horizontal = 12.dp, vertical = if (compact) 7.dp else 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                        FileGlyph(Icons.Outlined.Folder, true)
+                        FileGlyph(Icons.Rounded.Folder, true)
                         Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) { Text(item.label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(item.uri.toString(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                        IconButton(onClick = { onRemove(item) }) { Icon(Icons.Outlined.Bookmark, language.t("unfavorite")) }
+                        IconButton(onClick = { onRemove(item) }) { Icon(Icons.Rounded.Bookmark, language.t("unfavorite")) }
                     }
                 }
             }
@@ -2476,7 +2468,7 @@ private fun FavoritesScreen(modifier: Modifier, language: AppLanguage, items: Li
                         FileGlyph(iconFor(entry), false, entry = entry)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) { Text(item.label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(item.uri.toString(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                        IconButton(onClick = { onRemoveFile(item) }) { Icon(Icons.Outlined.Bookmark, language.t("unfavorite")) }
+                        IconButton(onClick = { onRemoveFile(item) }) { Icon(Icons.Rounded.Bookmark, language.t("unfavorite")) }
                     }
                 }
             }
@@ -2514,12 +2506,12 @@ private fun StorageScreen(
     }
     if (root == null) { EmptyLocationScreen(modifier, language, onRequestFolder); return }
     val categories = listOf(
-        StorageCategory(language.t("documents"), data.documents, data.documentFiles, Color(0xFF7C4DFF), Icons.Outlined.Description),
-        StorageCategory(language.t("images"), data.images, data.imageFiles, Color(0xFFFF7A00), Icons.Outlined.Image),
-        StorageCategory(language.t("videos"), data.videos, data.videoFiles, Color(0xFF00C9A7), Icons.Outlined.VideoFile),
-        StorageCategory(language.t("audio"), data.audio, data.audioFiles, Color(0xFFFF4D8D), Icons.Outlined.AudioFile),
-        StorageCategory(language.t("archives"), data.archives, data.archiveFiles, Color(0xFF3D9BFF), Icons.Outlined.Archive),
-        StorageCategory(language.t("other"), data.other, data.otherFiles, Color(0xFF8BC34A), Icons.Outlined.FileOpen)
+        StorageCategory(language.t("documents"), data.documents, data.documentFiles, Color(0xFF7C4DFF), Icons.Rounded.Description),
+        StorageCategory(language.t("images"), data.images, data.imageFiles, Color(0xFFFF7A00), Icons.Rounded.Image),
+        StorageCategory(language.t("videos"), data.videos, data.videoFiles, Color(0xFF00C9A7), Icons.Rounded.VideoFile),
+        StorageCategory(language.t("audio"), data.audio, data.audioFiles, Color(0xFFFF4D8D), Icons.Rounded.AudioFile),
+        StorageCategory(language.t("archives"), data.archives, data.archiveFiles, Color(0xFF3D9BFF), Icons.Rounded.Archive),
+        StorageCategory(language.t("other"), data.other, data.otherFiles, Color(0xFF8BC34A), Icons.Rounded.FileOpen)
     )
     val visibleCategories = categories.filter { it.value > 0L || it.count > 0 }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 16.dp, bottom = 16.dp + bottomInset), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -2529,7 +2521,7 @@ private fun StorageScreen(
                     Text(language.t("storage"), style = MaterialTheme.typography.headlineLarge)
                     Box {
                         OutlinedButton(onClick = { driveMenuExpanded = true }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
-                            Icon(Icons.Outlined.Storage, null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Rounded.Storage, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(root.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
@@ -2537,14 +2529,14 @@ private fun StorageScreen(
                             roots.forEach { location ->
                                 DropdownMenuItem(
                                     text = { Text(location.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                    leadingIcon = { Icon(if (location.uri == root.uri) Icons.Outlined.Storage else Icons.Outlined.Folder, null) },
+                                    leadingIcon = { Icon(if (location.uri == root.uri) Icons.Rounded.Storage else Icons.Rounded.Folder, null) },
                                     onClick = { driveMenuExpanded = false; onSelectRoot(location) }
                                 )
                             }
                         }
                     }
                 }
-                IconButton(onClick = onRefresh) { Icon(Icons.Outlined.Refresh, null) }
+                IconButton(onClick = onRefresh) { Icon(Icons.Rounded.Refresh, null) }
             }
         }
         if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
@@ -2552,12 +2544,12 @@ private fun StorageScreen(
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             StorageSummaryCard(visibleCategories, data, language)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                StorageStatCard(formatCount(data.files), language.t("files"), Icons.Outlined.FileOpen, Color(0xFF7C4DFF), RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomEnd = 4.dp, bottomStart = 24.dp), Modifier.weight(1f))
-                StorageStatCard(formatCount(data.folders), language.t("folders"), Icons.Outlined.FolderOpen, Color(0xFFFF7A00), RoundedCornerShape(4.dp), Modifier.weight(1f))
+                StorageStatCard(formatCount(data.files), language.t("files"), Icons.Rounded.FileOpen, Color(0xFF7C4DFF), RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomEnd = 4.dp, bottomStart = 24.dp), Modifier.weight(1f))
+                StorageStatCard(formatCount(data.folders), language.t("folders"), Icons.Rounded.FolderOpen, Color(0xFFFF7A00), RoundedCornerShape(4.dp), Modifier.weight(1f))
                 StorageStatCard(
                     if (data.files > 0) formatBytes(data.total / data.files) else "0 B",
                     language.t("average"),
-                    Icons.Outlined.Storage,
+                    Icons.Rounded.Storage,
                     Color(0xFF00C9A7),
                     RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomEnd = 24.dp, bottomStart = 4.dp),
                     Modifier.weight(1f)
@@ -2705,8 +2697,8 @@ private fun LargestFileRow(entry: FileEntry, language: AppLanguage, onOpen: (Fil
                 Text("${entry.extension.uppercase()} · ${formatDate(entry.lastModified)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Text(formatBytes(entry.size), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 8.dp))
-            IconButton(onClick = { onInfo(entry) }) { Icon(Icons.Outlined.Info, null) }
-            IconButton(onClick = onDelete) { Icon(Icons.Outlined.DeleteOutline, null, tint = MaterialTheme.colorScheme.error) }
+            IconButton(onClick = { onInfo(entry) }) { Icon(Icons.Rounded.Info, null) }
+            IconButton(onClick = onDelete) { Icon(Icons.Rounded.DeleteOutline, null, tint = MaterialTheme.colorScheme.error) }
         }
     }
 }
@@ -2715,7 +2707,7 @@ private fun LargestFileRow(entry: FileEntry, language: AppLanguage, onOpen: (Fil
 private fun EmptyStorageState(language: AppLanguage) {
     Column(Modifier.fillMaxWidth().padding(vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(72.dp)) {
-            Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Storage, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(34.dp)) }
+            Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Storage, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(34.dp)) }
         }
         Spacer(Modifier.height(14.dp))
         Text(language.t("empty"), style = MaterialTheme.typography.titleMedium)
@@ -2740,7 +2732,7 @@ private fun UpdateCheckDialog(
     val canDownload = result?.updateAvailable == true && !downloadUrl.isNullOrBlank()
     AlertDialog(
         onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Outlined.Refresh, null) },
+        icon = { Icon(Icons.Rounded.Refresh, null) },
         title = { Text(language.t("check_updates")) },
         text = {
             val state = when {
@@ -2814,7 +2806,7 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
                     SettingsActionCard(
                         title = language.t("theme"),
                         summary = themePreferenceLabel(language, settings.theme),
-                        icon = Icons.Outlined.Palette,
+                        icon = Icons.Rounded.Palette,
                         index = 0,
                         count = 5,
                         onClick = { appearanceDialog = AppearanceDialog.THEME }
@@ -2822,7 +2814,7 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
                     SettingsActionCard(
                         title = language.t("color"),
                         summary = colorSourceLabel(language, settings.colorSource),
-                        icon = Icons.Outlined.Palette,
+                        icon = Icons.Rounded.Palette,
                         index = 1,
                         count = 5,
                         onClick = { appearanceDialog = AppearanceDialog.COLOR }
@@ -2830,13 +2822,13 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
                     SettingsActionCard(
                         title = language.t("language"),
                         summary = settings.language.nativeName,
-                        icon = Icons.Outlined.Language,
+                        icon = Icons.Rounded.Language,
                         index = 2,
                         count = 5,
                         onClick = { appearanceDialog = AppearanceDialog.LANGUAGE }
                     )
-                    SettingSwitch(language.t("pure_black"), settings.pureBlack, 3, 5, icon = Icons.Outlined.Settings, supportingText = language.t("pure_black_summary")) { onSettingsChange(settings.copy(pureBlack = it)) }
-                    SettingSwitch(language.t("system_font"), settings.useSystemFont, 4, 5, icon = Icons.Outlined.Description, supportingText = language.t("system_font_summary")) { onSettingsChange(settings.copy(useSystemFont = it)) }
+                    SettingSwitch(language.t("pure_black"), settings.pureBlack, 3, 5, icon = Icons.Rounded.Settings, supportingText = language.t("pure_black_summary")) { onSettingsChange(settings.copy(pureBlack = it)) }
+                    SettingSwitch(language.t("system_font"), settings.useSystemFont, 4, 5, icon = Icons.Rounded.Description, supportingText = language.t("system_font_summary")) { onSettingsChange(settings.copy(useSystemFont = it)) }
                 }
             }
 
@@ -2846,7 +2838,7 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
                     SettingsActionCard(
                         title = language.t("view"),
                         summary = paneModeLabel(language, settings.paneMode),
-                        icon = Icons.AutoMirrored.Outlined.CompareArrows,
+                        icon = Icons.AutoMirrored.Rounded.CompareArrows,
                         index = 0,
                         count = 6,
                         onClick = { paneModeDialog = true }
@@ -2854,7 +2846,7 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
                     SettingsActionCard(
                         title = language.t("default_page"),
                         summary = defaultDestinationLabel(language, settings.defaultDestination),
-                        icon = Icons.Outlined.Home,
+                        icon = Icons.Rounded.Home,
                         index = 1,
                         count = 6,
                         onClick = { defaultPageDialog = true }
@@ -2862,25 +2854,25 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
                     SettingsActionCard(
                         title = language.t("navigation_bar"),
                         summary = navigationBarSummary(language, settings.visibleDestinations),
-                        icon = Icons.Outlined.FileOpen,
+                        icon = Icons.Rounded.FileOpen,
                         index = 2,
                         count = 6,
                         onClick = { navigationBarDialog = true }
                     )
-                    SettingSwitch(language.t("pill_navigation"), settings.pillNavigation, 3, 6, icon = Icons.Outlined.ViewCarousel, supportingText = language.t("pill_navigation_summary")) { onSettingsChange(settings.copy(pillNavigation = it)) }
-                    SettingSwitch(language.t("compact_search_button"), settings.compactSearchButton, 4, 6, icon = Icons.Outlined.Search, supportingText = language.t("compact_search_button_summary")) { onSettingsChange(settings.copy(compactSearchButton = it)) }
-                    SettingSwitch(language.t("keep_search_on_enter"), settings.keepSearchOnEnter, 5, 6, icon = Icons.Outlined.Search, supportingText = language.t("keep_search_on_enter_summary")) { onSettingsChange(settings.copy(keepSearchOnEnter = it)) }
+                    SettingSwitch(language.t("pill_navigation"), settings.pillNavigation, 3, 6, icon = Icons.Rounded.ViewCarousel, supportingText = language.t("pill_navigation_summary")) { onSettingsChange(settings.copy(pillNavigation = it)) }
+                    SettingSwitch(language.t("compact_search_button"), settings.compactSearchButton, 4, 6, icon = Icons.Rounded.Search, supportingText = language.t("compact_search_button_summary")) { onSettingsChange(settings.copy(compactSearchButton = it)) }
+                    SettingSwitch(language.t("keep_search_on_enter"), settings.keepSearchOnEnter, 5, 6, icon = Icons.Rounded.Search, supportingText = language.t("keep_search_on_enter_summary")) { onSettingsChange(settings.copy(keepSearchOnEnter = it)) }
                 }
             }
 
             item { SettingsSection(language.t("file_list")) }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    SettingSwitch(language.t("compact"), settings.compactMode, 0, 5, icon = Icons.AutoMirrored.Outlined.List, supportingText = language.t("compact_summary")) { onSettingsChange(settings.copy(compactMode = it)) }
-                    SettingSwitch(language.t("thumbnails"), settings.showThumbnails, 1, 5, icon = Icons.Outlined.Image, supportingText = language.t("thumbnails_summary")) { onSettingsChange(settings.copy(showThumbnails = it)) }
-                    SettingSwitch(language.t("hidden"), settings.showHidden, 2, 5, icon = Icons.Outlined.Visibility, supportingText = language.t("hidden_summary")) { onSettingsChange(settings.copy(showHidden = it)) }
-                    SettingSwitch(language.t("show_parent_item"), settings.showParentItem, 3, 5, icon = Icons.Outlined.FolderOpen, supportingText = language.t("show_parent_item_summary")) { onSettingsChange(settings.copy(showParentItem = it)) }
-                    SettingSwitch(language.t("highlight_last_visited"), settings.highlightLastVisited, 4, 5, icon = Icons.Outlined.Visibility, supportingText = language.t("highlight_last_visited_summary")) { onSettingsChange(settings.copy(highlightLastVisited = it)) }
+                    SettingSwitch(language.t("compact"), settings.compactMode, 0, 5, icon = Icons.AutoMirrored.Rounded.List, supportingText = language.t("compact_summary")) { onSettingsChange(settings.copy(compactMode = it)) }
+                    SettingSwitch(language.t("thumbnails"), settings.showThumbnails, 1, 5, icon = Icons.Rounded.Image, supportingText = language.t("thumbnails_summary")) { onSettingsChange(settings.copy(showThumbnails = it)) }
+                    SettingSwitch(language.t("hidden"), settings.showHidden, 2, 5, icon = Icons.Rounded.Visibility, supportingText = language.t("hidden_summary")) { onSettingsChange(settings.copy(showHidden = it)) }
+                    SettingSwitch(language.t("show_parent_item"), settings.showParentItem, 3, 5, icon = Icons.Rounded.FolderOpen, supportingText = language.t("show_parent_item_summary")) { onSettingsChange(settings.copy(showParentItem = it)) }
+                    SettingSwitch(language.t("highlight_last_visited"), settings.highlightLastVisited, 4, 5, icon = Icons.Rounded.Visibility, supportingText = language.t("highlight_last_visited_summary")) { onSettingsChange(settings.copy(highlightLastVisited = it)) }
                 }
             }
 
@@ -2890,14 +2882,14 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
                     SettingsActionCard(
                         title = language.t("create_button_style"),
                         summary = fabStyleLabel(language, settings.fabStyle),
-                        icon = Icons.Outlined.Add,
+                        icon = Icons.Rounded.Add,
                         index = 0,
                         count = 4,
                         onClick = { fabStyleDialog = true }
                     )
-                    SettingSwitch(language.t("always_show_create_button"), settings.alwaysShowCreateButton, 1, 4, icon = Icons.Outlined.Add, supportingText = language.t("always_show_create_button_summary")) { onSettingsChange(settings.copy(alwaysShowCreateButton = it)) }
-                    SettingSwitch(language.t("haptics"), settings.hapticFeedback, 2, 4, icon = Icons.Outlined.Vibration, supportingText = language.t("haptics_summary")) { onSettingsChange(settings.copy(hapticFeedback = it)) }
-                    SettingSwitch(language.t("show_operation_messages"), settings.showOperationMessages, 3, 4, icon = Icons.Outlined.Info, supportingText = language.t("show_operation_messages_summary")) { onSettingsChange(settings.copy(showOperationMessages = it)) }
+                    SettingSwitch(language.t("always_show_create_button"), settings.alwaysShowCreateButton, 1, 4, icon = Icons.Rounded.Add, supportingText = language.t("always_show_create_button_summary")) { onSettingsChange(settings.copy(alwaysShowCreateButton = it)) }
+                    SettingSwitch(language.t("haptics"), settings.hapticFeedback, 2, 4, icon = Icons.Rounded.Vibration, supportingText = language.t("haptics_summary")) { onSettingsChange(settings.copy(hapticFeedback = it)) }
+                    SettingSwitch(language.t("show_operation_messages"), settings.showOperationMessages, 3, 4, icon = Icons.Rounded.Info, supportingText = language.t("show_operation_messages_summary")) { onSettingsChange(settings.copy(showOperationMessages = it)) }
                 }
             }
 
@@ -2910,7 +2902,7 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
                         index = 0,
                         count = 4,
                         enabled = rootAvailable,
-                        icon = Icons.Outlined.Security,
+                        icon = Icons.Rounded.Security,
                         supportingText = if (rootAvailable) language.t("root_access_summary") else language.t("root_unavailable")
                     ) { onSettingsChange(settings.copy(rootAccess = it)) }
                     SettingSwitch(
@@ -2919,7 +2911,7 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
                         index = 1,
                         count = 4,
                         enabled = shizukuAvailable,
-                        icon = Icons.Outlined.Terminal,
+                        icon = Icons.Rounded.Terminal,
                         supportingText = when {
                             !shizukuAvailable -> language.t("shizuku_unavailable")
                             !shizukuPermission -> language.t("shizuku_permission_required")
@@ -2936,13 +2928,13 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
                     SettingsActionCard(
                         title = language.t("root_command"),
                         summary = language.t("root_command_summary"),
-                        icon = Icons.Outlined.Code,
+                        icon = Icons.Rounded.Code,
                         index = 2,
                         count = 4,
                         trailingText = settings.rootCommand,
                         onClick = { rootCommandDialog = true }
                     )
-                    SettingSwitch(language.t("auto_remount"), settings.autoRemount, 3, 4, enabled = rootAvailable, icon = Icons.Outlined.Terminal, supportingText = language.t("auto_remount_summary")) { onSettingsChange(settings.copy(autoRemount = it)) }
+                    SettingSwitch(language.t("auto_remount"), settings.autoRemount, 3, 4, enabled = rootAvailable, icon = Icons.Rounded.Terminal, supportingText = language.t("auto_remount_summary")) { onSettingsChange(settings.copy(autoRemount = it)) }
                 }
             }
 
@@ -2954,13 +2946,13 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
                         checked = settings.installEnabled,
                         index = 0,
                         count = 6,
-                        icon = Icons.Outlined.Settings,
+                        icon = Icons.Rounded.Settings,
                         supportingText = language.t("use_app_installer_summary")
                     ) { onSettingsChange(settings.copy(installEnabled = it)) }
                     SettingsActionCard(
                         title = language.t("install_method"),
                         summary = installMethodLabel(language, settings.installMethod),
-                        icon = Icons.Outlined.Terminal,
+                        icon = Icons.Rounded.Terminal,
                         index = 1,
                         count = 6,
                         enabled = settings.installEnabled,
@@ -2969,16 +2961,16 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
                     SettingsActionCard(
                         title = language.t("installer_declaration"),
                         summary = language.t("installer_declaration_summary"),
-                        icon = Icons.Outlined.Info,
+                        icon = Icons.Rounded.Info,
                         index = 2,
                         count = 6,
                         trailingText = settings.installerPackage.ifBlank { language.t("not_set") },
                         enabled = settings.installEnabled,
                         onClick = { installerDeclarationDialog = true }
                     )
-                    SettingSwitch(language.t("allow_downgrade"), settings.allowDowngrade, 3, 6, icon = Icons.Outlined.ArrowDownward, supportingText = language.t("allow_downgrade_summary")) { onSettingsChange(settings.copy(allowDowngrade = it)) }
-                    SettingSwitch(language.t("allow_test_packages"), settings.allowTestPackages, 4, 6, icon = Icons.Outlined.Code, supportingText = language.t("allow_test_packages_summary")) { onSettingsChange(settings.copy(allowTestPackages = it)) }
-                    SettingSwitch(language.t("install_all_users"), settings.installAllUsers, 5, 6, icon = Icons.Outlined.People, supportingText = language.t("install_all_users_summary")) { onSettingsChange(settings.copy(installAllUsers = it)) }
+                    SettingSwitch(language.t("allow_downgrade"), settings.allowDowngrade, 3, 6, icon = Icons.Rounded.ArrowDownward, supportingText = language.t("allow_downgrade_summary")) { onSettingsChange(settings.copy(allowDowngrade = it)) }
+                    SettingSwitch(language.t("allow_test_packages"), settings.allowTestPackages, 4, 6, icon = Icons.Rounded.Code, supportingText = language.t("allow_test_packages_summary")) { onSettingsChange(settings.copy(allowTestPackages = it)) }
+                    SettingSwitch(language.t("install_all_users"), settings.installAllUsers, 5, 6, icon = Icons.Rounded.People, supportingText = language.t("install_all_users_summary")) { onSettingsChange(settings.copy(installAllUsers = it)) }
                 }
             }
 
@@ -2988,7 +2980,7 @@ private fun SettingsScreen(modifier: Modifier, language: AppLanguage, settings: 
                     SettingsActionCard(
                         title = language.t("check_updates"),
                         summary = language.t("check_updates_summary"),
-                        icon = Icons.Outlined.Refresh,
+                        icon = Icons.Rounded.Refresh,
                         index = 0,
                         count = 2,
                         onClick = onCheckForUpdates
@@ -3461,7 +3453,7 @@ private fun BugeSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, 
         enabled = enabled,
         thumbContent = {
             Icon(
-                imageVector = if (checked) Icons.Filled.Check else Icons.Filled.Close,
+                imageVector = if (checked) Icons.Rounded.Check else Icons.Rounded.Close,
                 contentDescription = null,
                 modifier = Modifier.size(SwitchDefaults.IconSize)
             )
@@ -3492,10 +3484,10 @@ private fun SettingSwitch(label: String, checked: Boolean, index: Int, count: In
 }
 
 private fun taskIcon(type: TaskType): ImageVector = when (type) {
-    TaskType.COPY -> Icons.Outlined.ContentCopy
-    TaskType.MOVE -> Icons.AutoMirrored.Outlined.DriveFileMove
-    TaskType.COMPRESS -> Icons.Outlined.Archive
-    TaskType.EXTRACT -> Icons.Outlined.FolderOpen
+    TaskType.COPY -> Icons.Rounded.ContentCopy
+    TaskType.MOVE -> Icons.AutoMirrored.Rounded.DriveFileMove
+    TaskType.COMPRESS -> Icons.Rounded.Archive
+    TaskType.EXTRACT -> Icons.Rounded.FolderOpen
 }
 
 private fun taskTitle(task: FileTask, language: AppLanguage): String = when (task.type) {
@@ -3519,11 +3511,11 @@ private fun TaskListSheet(language: AppLanguage, tasks: List<FileTask>, activeId
         Column(Modifier.fillMaxWidth().heightIn(max = 640.dp).padding(horizontal = 24.dp).padding(bottom = 28.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(language.t("task_list"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-                if (tasks.isNotEmpty()) IconButton(onClick = onClear) { Icon(Icons.Outlined.DeleteSweep, language.t("clear_tasks")) }
+                if (tasks.isNotEmpty()) IconButton(onClick = onClear) { Icon(Icons.Rounded.DeleteSweep, language.t("clear_tasks")) }
             }
             if (tasks.isEmpty()) {
                 Column(Modifier.fillMaxWidth().padding(vertical = 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(Icons.Outlined.Pending, null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
+                    Icon(Icons.Rounded.Pending, null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.height(12.dp))
                     Text(language.t("no_tasks"), style = MaterialTheme.typography.titleLarge)
                     Spacer(Modifier.height(4.dp))
@@ -3549,7 +3541,7 @@ private fun TaskListSheet(language: AppLanguage, tasks: List<FileTask>, activeId
                                     Text("${task.entries.size} ${language.t("items")} · ${taskStateLabel(task, language)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 if (active) Text(language.t("active_task"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 8.dp))
-                                IconButton(onClick = { onRemove(task.id) }) { Icon(Icons.Outlined.Close, language.t("remove_task")) }
+                                IconButton(onClick = { onRemove(task.id) }) { Icon(Icons.Rounded.Close, language.t("remove_task")) }
                             }
                         }
                     }
@@ -3581,7 +3573,7 @@ private fun SortOptionRow(language: AppLanguage, option: SortOption, index: Int,
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(sortLabel(language, option), style = MaterialTheme.typography.titleMedium, color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
-            if (selected) Icon(Icons.Outlined.Check, null, tint = MaterialTheme.colorScheme.primary)
+            if (selected) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary)
         }
     }
 }
@@ -3780,7 +3772,7 @@ private fun ScriptDialog(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(44.dp)) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Outlined.Terminal, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(24.dp))
+                            Icon(Icons.Rounded.Terminal, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(24.dp))
                         }
                     }
                     Spacer(Modifier.width(14.dp))
@@ -3823,7 +3815,7 @@ private fun ScriptDialog(
                                 textAlign = TextAlign.Start,
                                 modifier = Modifier.weight(1f).basicMarquee()
                             )
-                            Icon(Icons.Outlined.ArrowDropDown, null, modifier = Modifier.size(20.dp))
+                            Icon(Icons.Rounded.ArrowDropDown, null, modifier = Modifier.size(20.dp))
                         }
                         DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                             ScriptPrivilege.entries.forEach { option ->
@@ -3890,7 +3882,7 @@ private fun SmbConnectionDialog(
     val canConnect = host.isNotBlank() && !loading
     AlertDialog(
         onDismissRequest = { if (!loading) onDismiss() },
-        icon = { Icon(Icons.Outlined.Storage, null) },
+        icon = { Icon(Icons.Rounded.Storage, null) },
         title = { Text(language.t("smb_title")) },
         text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
@@ -3972,10 +3964,10 @@ private fun FileDetailsSheet(file: FileEntry, language: AppLanguage, details: Fi
             }
             Spacer(Modifier.height(18.dp)); FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!file.isDirectory) {
-                    if (file.isApkPackage() || file.isImageFile() || file.isVideoFile() || file.isAudioFile() || file.isZipContainer() || file.isEditableText()) FilledTonalButton(onClick = onOpenTool) { Icon(if (file.isApkPackage() || file.isZipContainer()) Icons.Outlined.Archive else if (file.isImageFile()) Icons.Outlined.Image else if (file.isVideoFile() || file.isAudioFile()) Icons.Outlined.PlayArrow else Icons.Outlined.Description, null); Spacer(Modifier.width(6.dp)); Text(if (file.isApkPackage()) language.t("apk_package") else if (file.isImageFile()) language.t("image_preview") else if (file.isVideoFile() || file.isAudioFile()) "Play" else if (file.isZipContainer()) language.t("archive") else language.t("edit"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
-                    OutlinedButton(onClick = onOpen) { Icon(Icons.Outlined.FileOpen, null); Spacer(Modifier.width(6.dp)); Text(language.t("open"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
-                    OutlinedButton(onClick = onShare) { Icon(Icons.Outlined.Share, null); Spacer(Modifier.width(6.dp)); Text(language.t("share"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
-                    OutlinedButton(onClick = onChecksum) { Icon(Icons.Outlined.Info, null); Spacer(Modifier.width(6.dp)); Text("SHA-256", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                    if (file.isApkPackage() || file.isImageFile() || file.isVideoFile() || file.isAudioFile() || file.isZipContainer() || file.isEditableText()) FilledTonalButton(onClick = onOpenTool) { Icon(if (file.isApkPackage() || file.isZipContainer()) Icons.Rounded.Archive else if (file.isImageFile()) Icons.Rounded.Image else if (file.isVideoFile() || file.isAudioFile()) Icons.Rounded.PlayArrow else Icons.Rounded.Description, null); Spacer(Modifier.width(6.dp)); Text(if (file.isApkPackage()) language.t("apk_package") else if (file.isImageFile()) language.t("image_preview") else if (file.isVideoFile() || file.isAudioFile()) "Play" else if (file.isZipContainer()) language.t("archive") else language.t("edit"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                    OutlinedButton(onClick = onOpen) { Icon(Icons.Rounded.FileOpen, null); Spacer(Modifier.width(6.dp)); Text(language.t("open"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                    OutlinedButton(onClick = onShare) { Icon(Icons.Rounded.Share, null); Spacer(Modifier.width(6.dp)); Text(language.t("share"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                    OutlinedButton(onClick = onChecksum) { Icon(Icons.Rounded.Info, null); Spacer(Modifier.width(6.dp)); Text("SHA-256", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                 }
                 OutlinedButton(onClick = onRename) { Text(language.t("rename"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }; TextButton(onClick = onDelete) { Text(language.t("delete"), color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
             }
@@ -3996,7 +3988,7 @@ private fun ApkInspectorSheet(file: FileEntry, metadata: ApkMetadata?, loading: 
             modifier = Modifier.widthIn(max = 540.dp).fillMaxWidth()
         ) {
             Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                FileGlyph(Icons.Outlined.Archive, false, 52.dp, entry = file)
+                FileGlyph(Icons.Rounded.Archive, false, 52.dp, entry = file)
                 Spacer(Modifier.height(12.dp))
                 Text(
                     metadata?.displayName ?: file.name,
@@ -4198,37 +4190,37 @@ private fun CodeEditorScreen(file: FileEntry, content: String, format: String, l
                     modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 4.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, language.t("close")) }
+                    IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, language.t("close")) }
                     Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
                         Text(file.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("$format · ${content.count { it == '\n' } + 1} ${language.t("lines")}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    IconButton(onClick = onUndo, enabled = canUndo) { Icon(Icons.Outlined.Undo, "Undo") }
-                    IconButton(onClick = onRedo, enabled = canRedo) { Icon(Icons.Outlined.Redo, "Redo") }
-                    IconButton(onClick = onSave, enabled = !loading) { Icon(Icons.Outlined.Save, language.t("save")) }
-                    IconButton(onClick = { showSearch = !showSearch }) { Icon(Icons.Outlined.Search, "Search") }
+                    IconButton(onClick = onUndo, enabled = canUndo) { Icon(Icons.Rounded.Undo, "Undo") }
+                    IconButton(onClick = onRedo, enabled = canRedo) { Icon(Icons.Rounded.Redo, "Redo") }
+                    IconButton(onClick = onSave, enabled = !loading) { Icon(Icons.Rounded.Save, language.t("save")) }
+                    IconButton(onClick = { showSearch = !showSearch }) { Icon(Icons.Rounded.Search, "Search") }
                     Box {
-                        IconButton(onClick = { showMore = true }) { Icon(Icons.Outlined.MoreVert, language.t("more")) }
+                        IconButton(onClick = { showMore = true }) { Icon(Icons.Rounded.MoreVert, language.t("more")) }
                         DropdownMenu(expanded = showMore, onDismissRequest = { showMore = false }) {
                             DropdownMenuItem(
                                 text = { Text(language.t("save")) },
-                                leadingIcon = { Icon(Icons.Outlined.Save, null) },
+                                leadingIcon = { Icon(Icons.Rounded.Save, null) },
                                 onClick = { showMore = false; onSave() }
                             )
                             DropdownMenuItem(
                                 text = { Text("Save as…") },
-                                leadingIcon = { Icon(Icons.Outlined.Save, null) },
+                                leadingIcon = { Icon(Icons.Rounded.Save, null) },
                                 onClick = { showMore = false; saveDialogMode = 0; showSaveAs = true }
                             )
                             DropdownMenuItem(
                                 text = { Text("Export to…") },
-                                leadingIcon = { Icon(Icons.Outlined.Save, null) },
+                                leadingIcon = { Icon(Icons.Rounded.Save, null) },
                                 onClick = { showMore = false; saveDialogMode = 1; showSaveAs = true }
                             )
                             HorizontalDivider()
                             DropdownMenuItem(
                                 text = { Text("Format") },
-                                leadingIcon = { Icon(Icons.Outlined.Code, null) },
+                                leadingIcon = { Icon(Icons.Rounded.Code, null) },
                                 trailingIcon = { Text(format, style = MaterialTheme.typography.labelMedium) },
                                 onClick = { showMore = false; showFormatDialog = true }
                             )
@@ -4249,7 +4241,7 @@ private fun CodeEditorScreen(file: FileEntry, content: String, format: String, l
                         )
                         val matches = if (searchQuery.isBlank()) 0 else Regex(Regex.escape(searchQuery), RegexOption.IGNORE_CASE).findAll(content).count()
                         Text(if (searchQuery.isBlank()) "" else "$matches matches", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 8.dp))
-                        IconButton(onClick = { showSearch = false; searchQuery = "" }) { Icon(Icons.Outlined.Close, null) }
+                        IconButton(onClick = { showSearch = false; searchQuery = "" }) { Icon(Icons.Rounded.Close, null) }
                     }
                 }
                 if (loading) {
@@ -4619,18 +4611,18 @@ private fun ImageViewerScreen(file: FileEntry, language: AppLanguage, position: 
                     enabled = hasPrevious,
                     modifier = Modifier.align(Alignment.CenterStart).padding(8.dp)
                 ) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Previous", tint = if (hasPrevious) Color.White else Color.White.copy(alpha = 0.25f))
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Previous", tint = if (hasPrevious) Color.White else Color.White.copy(alpha = 0.25f))
                 }
                 IconButton(
                     onClick = onNext,
                     enabled = hasNext,
                     modifier = Modifier.align(Alignment.CenterEnd).padding(8.dp)
                 ) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowForward, "Next", tint = if (hasNext) Color.White else Color.White.copy(alpha = 0.25f))
+                    Icon(Icons.AutoMirrored.Rounded.ArrowForward, "Next", tint = if (hasNext) Color.White else Color.White.copy(alpha = 0.25f))
                 }
                 Surface(color = Color(0x99000000), shape = RoundedCornerShape(24.dp), modifier = Modifier.align(Alignment.TopCenter).padding(top = 20.dp, start = 16.dp, end = 16.dp).fillMaxWidth()) {
                     Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, language.t("close"), tint = Color.White) }
+                        IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, language.t("close"), tint = Color.White) }
                         Text(file.name, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         TextButton(onClick = {
                             scale = when {
@@ -4640,7 +4632,7 @@ private fun ImageViewerScreen(file: FileEntry, language: AppLanguage, position: 
                             }
                             if (scale == 1f) offset = Offset.Zero
                         }) { Text("${kotlin.math.round(scale).toInt()}×", color = Color.White) }
-                        IconButton(onClick = onShare) { Icon(Icons.Outlined.Share, language.t("share"), tint = Color.White) }
+                        IconButton(onClick = onShare) { Icon(Icons.Rounded.Share, language.t("share"), tint = Color.White) }
                     }
                 }
                 Surface(color = Color(0x99000000), shape = RoundedCornerShape(18.dp), modifier = Modifier.align(Alignment.BottomCenter).padding(20.dp)) { Text("${if (count > 1 && position >= 0) "${position + 1}/$count · " else ""}${formatBytes(file.size)} · ${file.extension.uppercase()} · ${(scale * 100).toInt()}%", color = Color.White, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = MaterialTheme.typography.labelLarge) }
@@ -4768,7 +4760,7 @@ private fun MediaViewerScreen(file: FileEntry, language: AppLanguage, onDismiss:
                                     },
                                     enabled = videoPrepared
                                 ) {
-                                    Icon(if (videoPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, if (videoPlaying) "Pause" else "Play", tint = Color.White, modifier = Modifier.size(32.dp))
+                                    Icon(if (videoPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (videoPlaying) "Pause" else "Play", tint = Color.White, modifier = Modifier.size(32.dp))
                                 }
                                 Slider(
                                     value = if (videoDuration > 0L) videoPosition.toFloat() / videoDuration.toFloat() else 0f,
@@ -4833,7 +4825,7 @@ private fun MediaViewerScreen(file: FileEntry, language: AppLanguage, onDismiss:
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        Icon(Icons.Outlined.AudioFile, null, tint = Color.White, modifier = Modifier.size(84.dp))
+                        Icon(Icons.Rounded.AudioFile, null, tint = Color.White, modifier = Modifier.size(84.dp))
                         Spacer(Modifier.height(20.dp))
                         Text(file.name, color = Color.White, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                         Spacer(Modifier.height(8.dp))
@@ -4854,7 +4846,7 @@ private fun MediaViewerScreen(file: FileEntry, language: AppLanguage, onDismiss:
                             enabled = prepared,
                             modifier = Modifier.size(72.dp)
                         ) {
-                            Icon(if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, if (playing) "Pause" else "Play", modifier = Modifier.size(38.dp))
+                            Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pause" else "Play", modifier = Modifier.size(38.dp))
                         }
                         Spacer(Modifier.height(24.dp))
                         WavyProgressSlider(
@@ -4876,7 +4868,7 @@ private fun MediaViewerScreen(file: FileEntry, language: AppLanguage, onDismiss:
                 }
                 Surface(color = Color(0x99000000), shape = RoundedCornerShape(24.dp), modifier = Modifier.align(Alignment.TopCenter).padding(top = 20.dp, start = 16.dp, end = 16.dp).fillMaxWidth()) {
                     Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, language.t("close"), tint = Color.White) }
+                        IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, language.t("close"), tint = Color.White) }
                         Text(file.name, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     }
                 }
@@ -4914,13 +4906,13 @@ private fun codeLanguage(file: FileEntry): String = when (file.extension) {
 private fun DetailLine(label: String, value: String) { Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) { Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(108.dp)); Text(value, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f)) } }
 
 private fun iconFor(entry: FileEntry): ImageVector = when {
-    entry.isDirectory -> Icons.Outlined.Folder
-    entry.mimeType.orEmpty().startsWith("image/") -> Icons.Outlined.Image
-    entry.mimeType.orEmpty().startsWith("video/") -> Icons.Outlined.VideoFile
-    entry.mimeType.orEmpty().startsWith("audio/") -> Icons.Outlined.AudioFile
-    entry.extension in setOf("zip", "rar", "7z", "tar", "gz") -> Icons.Outlined.Archive
-    entry.mimeType.orEmpty().contains("pdf") || entry.mimeType.orEmpty().startsWith("text/") || entry.extension in setOf("doc", "docx", "xls", "xlsx", "ppt", "pptx", "md", "json", "csv") -> Icons.Outlined.Description
-    else -> Icons.Outlined.FileOpen
+    entry.isDirectory -> Icons.Rounded.Folder
+    entry.mimeType.orEmpty().startsWith("image/") -> Icons.Rounded.Image
+    entry.mimeType.orEmpty().startsWith("video/") -> Icons.Rounded.VideoFile
+    entry.mimeType.orEmpty().startsWith("audio/") -> Icons.Rounded.AudioFile
+    entry.extension in setOf("zip", "rar", "7z", "tar", "gz") -> Icons.Rounded.Archive
+    entry.mimeType.orEmpty().contains("pdf") || entry.mimeType.orEmpty().startsWith("text/") || entry.extension in setOf("doc", "docx", "xls", "xlsx", "ppt", "pptx", "md", "json", "csv") -> Icons.Rounded.Description
+    else -> Icons.Rounded.FileOpen
 }
 
 private fun fileSecondaryText(file: FileEntry, language: AppLanguage): String = if (file.isDirectory) "${directorySummary(file, language)} · ${formatDate(file.lastModified)}" else "${formatBytes(file.size)} · ${formatDate(file.lastModified)}"
