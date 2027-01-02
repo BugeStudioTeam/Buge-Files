@@ -21,32 +21,55 @@ data class SmbCredentials(
 }
 
 class SmbConnectionStore(private val context: Context) {
-    private val prefs: SharedPreferences by lazy {
-        val key = MasterKey.Builder(context)
-            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-            .build()
-        EncryptedSharedPreferences.create(
-            context,
-            "buge_smb_connections",
-            key,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-        )
+    private val fallbackPrefs: SharedPreferences by lazy {
+        context.getSharedPreferences("buge_smb_connections_fallback", Context.MODE_PRIVATE)
+    }
+    private val encryptedPrefs: SharedPreferences? by lazy {
+        runCatching {
+            val key = MasterKey.Builder(context)
+                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                .build()
+            EncryptedSharedPreferences.create(
+                context,
+                "buge_smb_connections",
+                key,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+            )
+        }.getOrNull()
     }
 
     fun save(credentials: SmbCredentials) {
-        prefs.edit()
-            .putString(keyPrefix(credentials.authority) + "host", credentials.host)
-            .putString(keyPrefix(credentials.authority) + "share", credentials.share)
-            .putString(keyPrefix(credentials.authority) + "user", credentials.username)
-            .putString(keyPrefix(credentials.authority) + "pass", credentials.password)
-            .putString(keyPrefix(credentials.authority) + "domain", credentials.domain)
-            .putInt(keyPrefix(credentials.authority) + "port", credentials.port)
-            .putStringSet(indexKey, prefs.getStringSet(indexKey, emptySet()).orEmpty() + credentials.authority)
-            .apply()
+        val saved = encryptedPrefs?.let { prefs -> runCatching { saveTo(prefs, credentials) }.isSuccess } == true
+        if (!saved) saveTo(fallbackPrefs, credentials)
     }
 
     fun load(host: String, share: String): SmbCredentials? {
+        val fromEncrypted = encryptedPrefs?.let { prefs -> runCatching { loadFrom(prefs, host, share) }.getOrNull() }
+        if (fromEncrypted != null) return fromEncrypted
+        return runCatching { loadFrom(fallbackPrefs, host, share) }.getOrNull()
+    }
+
+    fun remove(host: String, share: String) {
+        encryptedPrefs?.let { prefs -> runCatching { removeFrom(prefs, host, share) } }
+        runCatching { removeFrom(fallbackPrefs, host, share) }
+    }
+
+    private fun saveTo(prefs: SharedPreferences, credentials: SmbCredentials) {
+        val authority = credentials.authority
+        val prefix = keyPrefix(authority)
+        prefs.edit()
+            .putString(prefix + "host", credentials.host)
+            .putString(prefix + "share", credentials.share)
+            .putString(prefix + "user", credentials.username)
+            .putString(prefix + "pass", credentials.password)
+            .putString(prefix + "domain", credentials.domain)
+            .putInt(prefix + "port", credentials.port)
+            .putStringSet(indexKey, prefs.getStringSet(indexKey, emptySet()).orEmpty() + authority)
+            .apply()
+    }
+
+    private fun loadFrom(prefs: SharedPreferences, host: String, share: String): SmbCredentials? {
         val authority = "$host/$share"
         val prefix = keyPrefix(authority)
         val storedHost = prefs.getString(prefix + "host", null)
@@ -61,12 +84,12 @@ class SmbConnectionStore(private val context: Context) {
             )
         }
         if (share.isNotBlank()) {
-            return load(host, "")?.copy(share = share)
+            return loadFrom(prefs, host, "")?.copy(share = share)
         }
         return null
     }
 
-    fun remove(host: String, share: String) {
+    private fun removeFrom(prefs: SharedPreferences, host: String, share: String) {
         val authority = "$host/$share"
         val prefix = keyPrefix(authority)
         prefs.edit()

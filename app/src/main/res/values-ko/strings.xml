@@ -312,4 +312,5 @@
     <string name="open_as_audio">오디오</string>
     <string name="open_as_archive">압축 파일</string>
     <string name="open_as_any">모든 항목</string>
+    <string name="minimize">최소화</string>
 </resources>

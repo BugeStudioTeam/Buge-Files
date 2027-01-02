@@ -197,6 +197,8 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         private set
     var operationProgress by mutableStateOf<OperationProgress?>(null)
         private set
+    var operationMinimized by mutableStateOf(false)
+        private set
     var pasteConflictPrompt by mutableStateOf<PasteConflictPrompt?>(null)
         private set
     var editorSelectionStart by mutableStateOf(0)
@@ -355,18 +357,25 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
             )
             testingSmb = true
             smbError = null
-            val result = smbRepository.saveCredentials(credentials)
-            testingSmb = false
-            if (!result.success) {
-                smbError = result.message
-                return@launch
+            try {
+                val result = smbRepository.saveCredentials(credentials)
+                if (!result.success) {
+                    smbError = result.message
+                    return@launch
+                }
+                val uri = SmbUri.build(credentials.host, credentials.share, "", credentials.port)
+                val label = credentials.displayLabel
+                settingsRepository.addRoot(RootLocation(uri, label))
+                selectRoot(RootLocation(uri, label), reportFailure = true)
+                smbDialogVisible = false
+                showOperationMessage("Added $label")
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                smbError = error.message?.takeIf { it.isNotBlank() } ?: error.javaClass.simpleName
+            } finally {
+                testingSmb = false
             }
-            val uri = SmbUri.build(credentials.host, credentials.share, "", credentials.port)
-            val label = credentials.displayLabel
-            settingsRepository.addRoot(RootLocation(uri, label))
-            selectRoot(RootLocation(uri, label), reportFailure = true)
-            smbDialogVisible = false
-            showOperationMessage("Added $label")
         }
     }
 
@@ -382,24 +391,31 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
             )
             testingSmb = true
             smbError = null
-            val oldCredentials = smbRepository.credentialsFor(old.uri)
-            val result = smbRepository.saveCredentials(credentials)
-            testingSmb = false
-            if (!result.success) {
-                smbError = result.message
-                return@launch
+            try {
+                val oldCredentials = smbRepository.credentialsFor(old.uri)
+                val result = smbRepository.saveCredentials(credentials)
+                if (!result.success) {
+                    smbError = result.message
+                    return@launch
+                }
+                val newUri = SmbUri.build(credentials.host, credentials.share, "", credentials.port)
+                if (oldCredentials != null && (oldCredentials.host != credentials.host || oldCredentials.share != credentials.share || oldCredentials.port != credentials.port)) {
+                    smbRepository.forget(old.uri)
+                }
+                if (old.uri != newUri) settingsRepository.removeRoot(old.uri)
+                val label = credentials.displayLabel
+                settingsRepository.addRoot(RootLocation(newUri, label))
+                selectRoot(RootLocation(newUri, label), reportFailure = true)
+                smbDialogVisible = false
+                smbError = null
+                showOperationMessage("Updated $label")
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                smbError = error.message?.takeIf { it.isNotBlank() } ?: error.javaClass.simpleName
+            } finally {
+                testingSmb = false
             }
-            val newUri = SmbUri.build(credentials.host, credentials.share, "", credentials.port)
-            if (oldCredentials != null && (oldCredentials.host != credentials.host || oldCredentials.share != credentials.share || oldCredentials.port != credentials.port)) {
-                smbRepository.forget(old.uri)
-            }
-            if (old.uri != newUri) settingsRepository.removeRoot(old.uri)
-            val label = credentials.displayLabel
-            settingsRepository.addRoot(RootLocation(newUri, label))
-            selectRoot(RootLocation(newUri, label), reportFailure = true)
-            smbDialogVisible = false
-            smbError = null
-            showOperationMessage("Updated $label")
         }
     }
 
@@ -1188,19 +1204,42 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun cancelTask(id: Long) {
-        if (taskRunning && activeTaskId == id) {
+        val task = _tasks.value.firstOrNull { it.id == id }
+        if (taskRunning && (activeTaskId == id || task?.state == TaskState.RUNNING)) {
             taskJob?.cancel()
             taskJob = null
             taskRunning = false
             isLoading = false
+            clearOperationProgress()
             showMessage("Task cancelled")
         }
         removeTask(id)
     }
 
+    fun cancelRunningTask() {
+        if (!taskRunning) {
+            clearOperationProgress()
+            return
+        }
+        taskJob?.cancel()
+        taskJob = null
+        taskRunning = false
+        isLoading = false
+        clearOperationProgress()
+        _tasks.value.firstOrNull { it.state == TaskState.RUNNING }?.let { removeTask(it.id) }
+        showMessage("Task cancelled")
+    }
+
     fun clearTasks() {
         _tasks.value = emptyList()
         activeTaskId = null
+    }
+
+    fun minimizeOperation() { operationMinimized = true }
+    fun restoreOperation() { operationMinimized = false }
+    private fun clearOperationProgress() {
+        operationProgress = null
+        operationMinimized = false
     }
 
     private fun updateTask(id: Long, transform: (FileTask) -> FileTask) {
@@ -1300,7 +1339,11 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         if (localEntries.isNotEmpty()) results += fileRepository.delete(localEntries)
         val result = results.firstOrNull { !it.success } ?: results.firstOrNull() ?: OperationResult(true, "Nothing to delete")
         if (results.all { it.success }) showOperationMessage(result.message) else showMessage(result.message)
-        if (results.all { it.success }) { clearSelection(); refresh() }
+        if (results.all { it.success }) {
+            clearSelection()
+            clearSecondarySelection()
+            refreshActivePane()
+        }
     }
 
     fun copySelected(mode: ClipboardMode) {
@@ -1333,6 +1376,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
             taskRunning = true
             updateTask(task.id) { it.copy(state = TaskState.RUNNING) }
             isLoading = true
+            operationMinimized = false
             operationProgress = OperationProgress(_settings.value.language.resolved().t("compress"), task.archiveName.orEmpty(), 0L, 0L, 0, task.entries.size)
             val prepared = task.entries.map { entry ->
                 if (fileRepository.needsElevation(entry.uri) || entry.uri.scheme == ContentResolver.SCHEME_CONTENT) materialize(entry) ?: entry else entry
@@ -1340,7 +1384,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
             val result = advancedToolsRepository.compressArchive(prepared, destination, task.archiveName.orEmpty(), task.archiveOptions ?: ArchiveOptions())
             isLoading = false
             taskRunning = false
-            operationProgress = null
+            clearOperationProgress()
             if (result.success) showOperationMessage(result.message) else showMessage(result.message)
             if (result.success) {
                 removeTask(task.id)
@@ -1356,6 +1400,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
             taskRunning = true
             updateTask(task.id) { it.copy(state = TaskState.RUNNING) }
             isLoading = true
+            operationMinimized = false
             operationProgress = OperationProgress(_settings.value.language.resolved().t("extract"), "", 0L, 0L, 0, task.entries.size)
             var extracted = 0
             val failures = mutableListOf<String>()
@@ -1371,7 +1416,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
             }
             isLoading = false
             taskRunning = false
-            operationProgress = null
+            clearOperationProgress()
             val failed = failures.size
             val message = if (failed == 0) "Extracted $extracted archive(s)" else "Extracted $extracted archive(s); $failed failed"
             if (failed == 0) showOperationMessage(message) else showMessage(message)
@@ -1412,6 +1457,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
             val language = _settings.value.language.resolved()
             val label = language.t(if (moving) "moving" else "copying")
             copyProgressNotifier.start(label, label)
+            operationMinimized = false
             operationProgress = OperationProgress(label, "", 0L, 0L, 0, content.entries.size)
             var notifierFailure: String? = null
             val onProgress: (Long, Long, Int, Int) -> Unit = { done, total, itemsDone, itemsTotal ->
@@ -1441,7 +1487,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
             }
             isLoading = false
             taskRunning = false
-            operationProgress = null
+            clearOperationProgress()
             val result = when {
                 results.isEmpty() -> OperationResult(false, "No items were pasted")
                 results.any { it.success } -> OperationResult(true, results.first { it.success }.message)

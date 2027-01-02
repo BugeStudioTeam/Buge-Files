@@ -312,4 +312,5 @@
     <string name="open_as_audio">Аудио</string>
     <string name="open_as_archive">Архив</string>
     <string name="open_as_any">Любой</string>
+    <string name="minimize">Свернуть</string>
 </resources>

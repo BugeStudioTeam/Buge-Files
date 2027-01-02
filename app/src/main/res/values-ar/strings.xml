@@ -312,4 +312,5 @@
     <string name="open_as_audio">صوت</string>
     <string name="open_as_archive">أرشيف</string>
     <string name="open_as_any">أي</string>
+    <string name="minimize">تصغير</string>
 </resources>
