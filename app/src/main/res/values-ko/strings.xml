@@ -70,11 +70,10 @@
     <string name="theme_light">라이트</string>
     <string name="theme_dark">다크</string>
     <string name="dynamic">다이내믹 컬러</string>
-    <string name="indigo">인디고</string>
-    <string name="ocean">오션</string>
-    <string name="forest">포레스트</string>
-    <string name="sunset">선셋</string>
-    <string name="orchid">오키드</string>
+    <string name="maple_leaf">단풍잎</string>
+    <string name="green_tree">초록 나무</string>
+    <string name="winter">겨울</string>
+    <string name="glass">유리</string>
     <string name="folder">폴더</string>
     <string name="modified">수정됨</string>
     <string name="name">이름</string>
