@@ -312,4 +312,5 @@
     <string name="open_as_audio">音频</string>
     <string name="open_as_archive">压缩包</string>
     <string name="open_as_any">任意</string>
+    <string name="minimize">最小化</string>
 </resources>
