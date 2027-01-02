@@ -101,7 +101,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FileOpen
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.ArrowDropDown
@@ -1365,7 +1370,7 @@ private fun BugeNavigationBar(destination: AppDestination, language: AppLanguage
                 NavigationBarItem(
                     selected = destination == item.first,
                     onClick = { onSelect(item.first) },
-                    icon = { Icon(item.second, null) },
+                    icon = { Icon(navigationIcon(item.first, destination == item.first), null) },
                     label = { Text(item.third, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, modifier = Modifier.basicMarquee()) }
                 )
             }
@@ -1475,7 +1480,7 @@ private fun BugeNavigationBar(destination: AppDestination, language: AppLanguage
                     PillNavigationItem(
                         selected = selected,
                         hovered = hovered,
-                        icon = item.second,
+                        icon = navigationIcon(item.first, selected),
                         label = item.third,
                         onClick = { onSelect(item.first) },
                         modifier = Modifier
@@ -1547,11 +1552,25 @@ private fun BugeNavigationRail(destination: AppDestination, language: AppLanguag
             NavigationRailItem(
                 selected = destination == item.first,
                 onClick = { onSelect(item.first) },
-                icon = { Icon(item.second, null) },
+                icon = { Icon(navigationIcon(item.first, destination == item.first), null) },
                 label = { Text(item.third, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, modifier = Modifier.basicMarquee()) }
             )
         }
     }
+}
+
+private fun navigationIcon(destination: AppDestination, selected: Boolean): ImageVector = if (selected) when (destination) {
+    AppDestination.BROWSE -> Icons.Filled.Folder
+    AppDestination.RECENTS -> Icons.Filled.FileOpen
+    AppDestination.FAVORITES -> Icons.Filled.Bookmark
+    AppDestination.STORAGE -> Icons.Filled.Storage
+    AppDestination.SETTINGS -> Icons.Filled.Settings
+} else when (destination) {
+    AppDestination.BROWSE -> Icons.Outlined.FolderOpen
+    AppDestination.RECENTS -> Icons.Outlined.FileOpen
+    AppDestination.FAVORITES -> Icons.Outlined.Bookmark
+    AppDestination.STORAGE -> Icons.Outlined.Storage
+    AppDestination.SETTINGS -> Icons.Outlined.Settings
 }
 
 private fun navigationItems(language: AppLanguage, visibleDestinations: Set<AppDestination>): List<Triple<AppDestination, ImageVector, String>> = listOf(
