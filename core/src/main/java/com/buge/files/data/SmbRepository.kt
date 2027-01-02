@@ -142,7 +142,8 @@ class SmbRepository(private val context: Context) {
             runCatching { connection.close() }
             OperationResult(true, "Connected to ${credentials.displayLabel}")
         } catch (error: Exception) {
-            OperationResult(false, "Connection failed: ${error.message.orEmpty().take(120)}")
+            val detail = error.message?.takeIf { it.isNotBlank() } ?: error.javaClass.simpleName
+            OperationResult(false, "Connection failed: ${detail.take(200)}")
         }
     }
 
@@ -743,7 +744,14 @@ class SmbRepository(private val context: Context) {
 
     suspend fun saveCredentials(credentials: SmbCredentials): OperationResult = withContext(Dispatchers.IO) {
         val result = testConnection(credentials)
-        if (result.success) store.save(credentials)
+        if (result.success) {
+            val saved = runCatching { store.save(credentials) }
+            if (saved.isFailure) {
+                val error = saved.exceptionOrNull()
+                val detail = error?.message?.takeIf { it.isNotBlank() } ?: error?.javaClass?.simpleName.orEmpty()
+                return@withContext OperationResult(false, "Connected, but failed to save credentials: ${detail.take(200)}")
+            }
+        }
         result
     }
 
