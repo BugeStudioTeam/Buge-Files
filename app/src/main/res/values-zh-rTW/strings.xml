@@ -70,11 +70,10 @@
     <string name="theme_light">淺色</string>
     <string name="theme_dark">深色</string>
     <string name="dynamic">動態取色</string>
-    <string name="indigo">靛青</string>
-    <string name="ocean">海洋</string>
-    <string name="forest">森林</string>
-    <string name="sunset">夕陽</string>
-    <string name="orchid">蘭花</string>
+    <string name="maple_leaf">楓葉</string>
+    <string name="green_tree">綠樹</string>
+    <string name="winter">冬日</string>
+    <string name="glass">玻璃</string>
     <string name="folder">資料夾</string>
     <string name="modified">修改時間</string>
     <string name="name">名稱</string>

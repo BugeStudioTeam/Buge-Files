@@ -70,11 +70,10 @@
     <string name="theme_light">ライト</string>
     <string name="theme_dark">ダーク</string>
     <string name="dynamic">ダイナミックカラー</string>
-    <string name="indigo">インディゴ</string>
-    <string name="ocean">オーシャン</string>
-    <string name="forest">フォレスト</string>
-    <string name="sunset">サンセット</string>
-    <string name="orchid">オーキッド</string>
+    <string name="maple_leaf">メープルリーフ</string>
+    <string name="green_tree">グリーンツリー</string>
+    <string name="winter">ウィンター</string>
+    <string name="glass">グラス</string>
     <string name="folder">フォルダ</string>
     <string name="modified">更新日</string>
     <string name="name">名前</string>

@@ -13,7 +13,7 @@ enum class NavigationDirection { FORWARD, BACK }
 enum class SortOption { NAME, DATE, SIZE, TYPE }
 enum class ClipboardMode { COPY, MOVE }
 enum class ThemePreference { SYSTEM, LIGHT, DARK }
-enum class ColorSource { DYNAMIC, INDIGO, OCEAN, FOREST, SUNSET, ORCHID }
+enum class ColorSource { DYNAMIC, MAPLE_LEAF, GREEN_TREE, WINTER, GLASS }
 enum class TaskType { COPY, MOVE, COMPRESS, EXTRACT }
 enum class PaneMode { DEFAULT, DUAL, SWIPE }
 enum class TaskState { PENDING, RUNNING, COMPLETED, FAILED }

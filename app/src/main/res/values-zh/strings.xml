@@ -95,11 +95,10 @@
     <string name="theme_light">浅色</string>
     <string name="theme_dark">深色</string>
     <string name="dynamic">动态取色</string>
-    <string name="indigo">靛蓝</string>
-    <string name="ocean">海洋</string>
-    <string name="forest">森林</string>
-    <string name="sunset">日落</string>
-    <string name="orchid">兰花</string>
+    <string name="maple_leaf">枫叶</string>
+    <string name="green_tree">绿树</string>
+    <string name="winter">冬日</string>
+    <string name="glass">玻璃</string>
     <string name="folder">文件夹</string>
     <string name="modified">修改时间</string>
     <string name="name">名称</string>

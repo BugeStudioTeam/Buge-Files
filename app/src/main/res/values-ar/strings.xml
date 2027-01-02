@@ -70,11 +70,10 @@
     <string name="theme_light">فاتح</string>
     <string name="theme_dark">داكن</string>
     <string name="dynamic">لون ديناميكي</string>
-    <string name="indigo">نيلي</string>
-    <string name="ocean">المحيط</string>
-    <string name="forest">الغابة</string>
-    <string name="sunset">غروب الشمس</string>
-    <string name="orchid">أوركيد</string>
+    <string name="maple_leaf">أوراق القيقب</string>
+    <string name="green_tree">شجرة خضراء</string>
+    <string name="winter">الشتاء</string>
+    <string name="glass">زجاج</string>
     <string name="folder">مجلد</string>
     <string name="modified">آخر تعديل</string>
     <string name="name">الاسم</string>

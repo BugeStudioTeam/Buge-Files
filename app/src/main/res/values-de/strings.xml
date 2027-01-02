@@ -70,11 +70,10 @@
     <string name="theme_light">Hell</string>
     <string name="theme_dark">Dunkel</string>
     <string name="dynamic">Dynamische Farbe</string>
-    <string name="indigo">Indigo</string>
-    <string name="ocean">Ozean</string>
-    <string name="forest">Wald</string>
-    <string name="sunset">Sonnenuntergang</string>
-    <string name="orchid">Orchidee</string>
+    <string name="maple_leaf">Ahornblatt</string>
+    <string name="green_tree">Grüner Baum</string>
+    <string name="winter">Winter</string>
+    <string name="glass">Glas</string>
     <string name="folder">Ordner</string>
     <string name="modified">Geändert</string>
     <string name="name">Name</string>

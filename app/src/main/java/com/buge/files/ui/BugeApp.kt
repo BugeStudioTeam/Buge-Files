@@ -3533,11 +3533,10 @@ private fun themePreferenceLabel(language: AppLanguage, preference: ThemePrefere
 
 private fun colorSourceLabel(language: AppLanguage, source: ColorSource): String = when (source) {
     ColorSource.DYNAMIC -> language.t("dynamic")
-    ColorSource.INDIGO -> language.t("indigo")
-    ColorSource.OCEAN -> language.t("ocean")
-    ColorSource.FOREST -> language.t("forest")
-    ColorSource.SUNSET -> language.t("sunset")
-    ColorSource.ORCHID -> language.t("orchid")
+    ColorSource.MAPLE_LEAF -> language.t("maple_leaf")
+    ColorSource.GREEN_TREE -> language.t("green_tree")
+    ColorSource.WINTER -> language.t("winter")
+    ColorSource.GLASS -> language.t("glass")
 }
 
 @Composable
