@@ -164,6 +164,7 @@ import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.VideoFile
+import androidx.compose.material.icons.rounded.ViewModule
 import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
@@ -240,6 +241,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -416,8 +419,11 @@ fun BugeApp(
                 lastEditorDismiss = SystemClock.elapsedRealtime()
             }
             viewModel.selection.isNotEmpty() -> viewModel.clearSelection()
-            viewModel.isSearching && imeVisible -> keyboardController?.hide()
-            viewModel.isSearching -> viewModel.setSearchActive(false)
+            viewModel.isSearching -> {
+                viewModel.setSearchActive(false)
+                if (settings.compactSearchButton) compactSearchExpanded = false
+                keyboardController?.hide()
+            }
             viewModel.destination != AppDestination.BROWSE -> viewModel.selectDestination(AppDestination.BROWSE)
             viewModel.isInsideArchive() -> viewModel.leaveArchive()
             viewModel.secondarySelection.isNotEmpty() -> viewModel.clearSecondarySelection()
@@ -454,6 +460,7 @@ fun BugeApp(
                     modifier = Modifier.weight(1f),
                     contentWindowInsets = WindowInsets(0, 0, 0, 0),
                     topBar = {
+                        Column {
                         BugeTopBar(
                             language = language,
                             root = if (dualPaneActive && viewModel.secondaryActive) secondaryRoot else currentRoot,
@@ -494,7 +501,7 @@ fun BugeApp(
                                     viewModel.showMessage(language.t("path_copied"))
                                 }
                             },
-                            onChangeView = { viewModel.setViewMode(if (settings.viewMode == ViewMode.LIST) ViewMode.GRID else ViewMode.LIST) },
+                            onChangeView = { viewModel.setViewMode(when (settings.viewMode) { ViewMode.LIST -> ViewMode.GRID; ViewMode.GRID -> ViewMode.GRID_LARGE; ViewMode.GRID_LARGE -> ViewMode.LIST }) },
                             showSearchButton = settings.compactSearchButton && !compactSearchExpanded,
                             onSearch = { compactSearchExpanded = true },
                             sortOption = viewModel.sortOption,
@@ -555,6 +562,16 @@ fun BugeApp(
                                 viewModel.showSmbDialog()
                             }
                         )
+                        val minimizedProgress = viewModel.operationProgress
+                        if (minimizedProgress != null && viewModel.operationMinimized) {
+                            OperationProgressBar(
+                                progress = minimizedProgress,
+                                language = language,
+                                onRestore = viewModel::restoreOperation,
+                                onCancel = viewModel::cancelRunningTask
+                            )
+                        }
+                        }
                     },
                     bottomBar = {
                         if (pickOnly) {
@@ -983,9 +1000,9 @@ fun BugeApp(
                 onDismiss = viewModel::dismissApk
             )
         }
-        viewModel.operationProgress?.let { progress ->
+        viewModel.operationProgress?.takeIf { !viewModel.operationMinimized }?.let { progress ->
             AlertDialog(
-                onDismissRequest = {},
+                onDismissRequest = viewModel::minimizeOperation,
                 title = { Text(progress.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1004,7 +1021,9 @@ fun BugeApp(
                         }
                     }
                 },
-                confirmButton = {}
+                confirmButton = {
+                    TextButton(onClick = viewModel::minimizeOperation) { Text(language.t("minimize")) }
+                }
             )
         }
         viewModel.pasteConflictPrompt?.let { prompt ->
@@ -1131,6 +1150,13 @@ fun BugeApp(
                 onPrevious = { viewModel.showAdjacentImage(-1) },
                 onNext = { viewModel.showAdjacentImage(1) },
                 onShare = { onShareFiles(listOf(file)) },
+                showFavorite = AppDestination.FAVORITES in settings.visibleDestinations,
+                isBookmarked = fileFavorites.any { it.uri == file.uri },
+                onToggleBookmark = { viewModel.toggleFileFavorite(file) },
+                onDelete = {
+                    deleteRequest = listOf(file)
+                    viewModel.dismissImage()
+                },
                 onDismiss = viewModel::dismissImage
             )
         }
@@ -1318,7 +1344,7 @@ private fun BugeTopBar(
                             )
                         }
                     }
-                    IconButton(onClick = onChangeView) { Icon(if (viewMode == ViewMode.LIST) Icons.Rounded.GridView else Icons.AutoMirrored.Rounded.List, language.t("view")) }
+                    IconButton(onClick = onChangeView) { Icon(when (viewMode) { ViewMode.LIST -> Icons.Rounded.GridView; ViewMode.GRID -> Icons.Rounded.ViewModule; ViewMode.GRID_LARGE -> Icons.AutoMirrored.Rounded.List }, language.t("view")) }
                     Box {
                         IconButton(onClick = { overflowMenu = true }) { Icon(Icons.Outlined.MoreVert, language.t("more")) }
                         DropdownMenu(expanded = overflowMenu, onDismissRequest = { overflowMenu = false }) {
@@ -1592,6 +1618,27 @@ private fun navigationItems(language: AppLanguage, visibleDestinations: Set<AppD
     Triple(AppDestination.SETTINGS, Icons.Outlined.Settings, language.t("settings"))
 ).filter { it.first == AppDestination.BROWSE || it.first == AppDestination.SETTINGS || it.first in visibleDestinations }
 
+@Composable
+private fun OperationProgressBar(progress: OperationProgress, language: AppLanguage, onRestore: () -> Unit, onCancel: () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, tonalElevation = 2.dp, modifier = Modifier.fillMaxWidth().clickable(onClick = onRestore)) {
+        Column(Modifier.padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(progress.title, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (progress.detail.isNotBlank()) Text(progress.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Text(if (progress.total > 0L) "${(progress.done * 100L / progress.total).coerceIn(0L, 100L)}%" else "${progress.itemsDone}/${progress.itemsTotal}", style = MaterialTheme.typography.labelLarge)
+                IconButton(onClick = onCancel, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.Close, language.t("cancel"), modifier = Modifier.size(20.dp)) }
+            }
+            if (progress.total > 0L) {
+                LinearProgressIndicator(progress = { (progress.done.toFloat() / progress.total.toFloat()).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(3.dp))
+            } else {
+                LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp))
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalFoundationApi::class)
 @Composable
 private fun BugeSearchBar(
@@ -1603,29 +1650,35 @@ private fun BugeSearchBar(
     clearOnCollapse: Boolean = true,
     collapseOnSearch: Boolean = true,
     onExitSearch: (() -> Unit)? = null,
+    focusRequester: FocusRequester? = null,
     content: @Composable ColumnScope.() -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
     var imeWasVisible by remember { mutableStateOf(false) }
+    var searchSubmitted by remember { mutableStateOf(false) }
     val imeVisible = WindowInsets.isImeVisible
     LaunchedEffect(imeVisible) {
         if (imeVisible) {
             imeWasVisible = true
+            searchSubmitted = false
         } else if (imeWasVisible) {
             imeWasVisible = false
             if (searchBarState.currentValue == SearchBarValue.Expanded) {
                 searchBarState.animateToCollapsed()
+                if (!searchSubmitted) onExitSearch?.invoke()
             }
         }
     }
-    val inputField: @Composable () -> Unit = {
+    val inputField: @Composable (Modifier) -> Unit = { fieldModifier ->
         SearchBarDefaults.InputField(
             textFieldState = textFieldState,
             searchBarState = searchBarState,
+            modifier = fieldModifier,
             colors = SearchBarDefaults.containedColors(state = searchBarState).inputFieldColors,
             onSearch = {
                 if (collapseOnSearch) scope.launch { searchBarState.animateToCollapsed() }
+                searchSubmitted = true
                 keyboard?.hide()
             },
             placeholder = { Text(placeholder, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
@@ -1648,10 +1701,10 @@ private fun BugeSearchBar(
             onQueryChange("")
         }
     }
-    SearchBar(state = searchBarState, inputField = inputField, modifier = modifier)
+    SearchBar(state = searchBarState, inputField = { inputField(Modifier) }, modifier = modifier)
     ExpandedFullScreenContainedSearchBar(
         state = searchBarState,
-        inputField = inputField,
+        inputField = { inputField(if (focusRequester != null && searchBarState.currentValue == SearchBarValue.Expanded) Modifier.focusRequester(focusRequester) else Modifier) },
         colors = SearchBarDefaults.containedColors(state = searchBarState),
         content = content
     )
@@ -1707,6 +1760,20 @@ private fun BrowseScreen(
     }
     val browseSearchText = rememberTextFieldState()
     val browseSearchState = rememberContainedSearchBarState()
+    val searchFocusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    LaunchedEffect(compactSearch, compactSearchExpanded) {
+        if (!secondary && compactSearch) {
+            if (compactSearchExpanded) {
+                browseSearchState.animateToExpanded()
+                delay(80)
+                runCatching { searchFocusRequester.requestFocus() }
+                keyboardController?.show()
+            } else {
+                browseSearchState.animateToCollapsed()
+            }
+        }
+    }
     LaunchedEffect(viewModel.searchQuery) {
         if (viewModel.searchQuery != browseSearchText.text.toString()) browseSearchText.setTextAndPlaceCursorAtEnd(viewModel.searchQuery)
     }
@@ -1912,13 +1979,12 @@ private fun BrowseScreen(
         onOpenDirectory(entry)
     }
     val scope = rememberCoroutineScope()
-    val keyboardController = LocalSoftwareKeyboardController.current
     fun exitSearch() {
         browseSearchText.setTextAndPlaceCursorAtEnd("")
         viewModel.setSearchActive(false)
         if (compactSearch) onCompactSearchExpandedChange(false)
         keyboardController?.hide()
-        scope.launch { browseSearchState.animateToCollapsed() }
+        if (!compactSearch) scope.launch { browseSearchState.animateToCollapsed() }
     }
     if (!secondary && (searchActive || (compactSearch && compactSearchExpanded) || browseSearchState.currentValue == SearchBarValue.Expanded)) {
         BackHandler {
@@ -1986,6 +2052,7 @@ private fun BrowseScreen(
                     clearOnCollapse = false,
                     collapseOnSearch = collapseOnSearch,
                     onExitSearch = if (!secondary) ({ exitSearch() }) else null,
+                    focusRequester = if (!secondary) searchFocusRequester else null,
                     onQueryChange = { text ->
                         if (secondary) {
                             onPaneActivate()
@@ -2031,9 +2098,10 @@ private fun BrowseScreen(
                                 }
                             }
                         } else {
+                            val largeGrid = viewMode == ViewMode.GRID_LARGE
                             LazyVerticalGrid(
-                                columns = GridCells.Adaptive(if (compact) 110.dp else 145.dp),
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                                columns = if (largeGrid) GridCells.Fixed(4) else GridCells.Adaptive(if (compact) 110.dp else 145.dp),
+                                contentPadding = PaddingValues(horizontal = if (largeGrid) 8.dp else 16.dp, vertical = 4.dp),
                                 horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp),
                                 verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp),
                                 modifier = Modifier.fillMaxSize()
@@ -2059,7 +2127,8 @@ private fun BrowseScreen(
                                         thumbnailVersion = viewModel.thumbnailVersion,
                                         highlighted = false,
                                         onLongPress = { onToggleSelection(it) },
-                                        showInfo = !pickMode
+                                        showInfo = !pickMode,
+                                        large = largeGrid
                                     )
                                 }
                             }
@@ -2136,9 +2205,10 @@ private fun BrowseScreen(
                 }
             } else {
                 PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = onPullRefresh, modifier = Modifier.weight(1f)) {
-                    LazyVerticalGrid(state = gridState, columns = GridCells.Adaptive(if (compact) 110.dp else 145.dp), contentPadding = PaddingValues(start = if (compact) 8.dp else 16.dp, end = if (compact) 8.dp else 16.dp, top = 4.dp, bottom = 4.dp + bottomOverlayPadding), horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp), modifier = Modifier.fillMaxSize().then(gridDragSelectModifier)) {
+                    val largeGrid = viewMode == ViewMode.GRID_LARGE
+                    LazyVerticalGrid(state = gridState, columns = if (largeGrid) GridCells.Fixed(4) else GridCells.Adaptive(if (compact) 110.dp else 145.dp), contentPadding = PaddingValues(start = if (largeGrid) 8.dp else if (compact) 8.dp else 16.dp, end = if (largeGrid) 8.dp else if (compact) 8.dp else 16.dp, top = 4.dp, bottom = 4.dp + bottomOverlayPadding), horizontalArrangement = Arrangement.spacedBy(if (largeGrid) 6.dp else if (compact) 6.dp else 10.dp), verticalArrangement = Arrangement.spacedBy(if (largeGrid) 6.dp else if (compact) 6.dp else 10.dp), modifier = Modifier.fillMaxSize().then(gridDragSelectModifier)) {
                         items(entries, key = { it.uri.toString() }) { entry ->
-                            FileGridItem(entry, language, isSelected(entry), selectionActive, openDirectoryFromMain, openFileFromMain, onToggleSelection, onInfo, showThumbnails = showThumbnails, thumbnailSource = viewModel::thumbnailSource, onNeedThumbnail = viewModel::loadThumbnail, thumbnailVersion = viewModel.thumbnailVersion, highlighted = highlightUri == entry.uri, showInfo = !pickMode)
+                            FileGridItem(entry, language, isSelected(entry), selectionActive, openDirectoryFromMain, openFileFromMain, onToggleSelection, onInfo, showThumbnails = showThumbnails, thumbnailSource = viewModel::thumbnailSource, onNeedThumbnail = viewModel::loadThumbnail, thumbnailVersion = viewModel.thumbnailVersion, highlighted = highlightUri == entry.uri, showInfo = !pickMode, large = largeGrid)
                         }
                     }
                 }
@@ -2274,7 +2344,7 @@ private fun FileListItem(entry: FileEntry, language: AppLanguage, compact: Boole
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FileGridItem(entry: FileEntry, language: AppLanguage, selected: Boolean, selectionActive: Boolean, onOpenDirectory: (FileEntry) -> Unit, onOpenFile: (FileEntry) -> Unit, onToggleSelection: (FileEntry) -> Unit, onInfo: (FileEntry) -> Unit, showThumbnails: Boolean = false, thumbnailSource: (FileEntry) -> File? = { null }, onNeedThumbnail: (FileEntry) -> Unit = {}, thumbnailVersion: Int = 0, highlighted: Boolean = false, onLongPress: (FileEntry) -> Unit = {}, showInfo: Boolean = true) {
+private fun FileGridItem(entry: FileEntry, language: AppLanguage, selected: Boolean, selectionActive: Boolean, onOpenDirectory: (FileEntry) -> Unit, onOpenFile: (FileEntry) -> Unit, onToggleSelection: (FileEntry) -> Unit, onInfo: (FileEntry) -> Unit, showThumbnails: Boolean = false, thumbnailSource: (FileEntry) -> File? = { null }, onNeedThumbnail: (FileEntry) -> Unit = {}, thumbnailVersion: Int = 0, highlighted: Boolean = false, onLongPress: (FileEntry) -> Unit = {}, showInfo: Boolean = true, large: Boolean = false) {
     val selectionMorph = remember { Animatable(if (selected) 1f else 0f) }
     LaunchedEffect(selected) { selectionMorph.animateTo(if (selected) 1f else 0f, tween(220)) }
     val itemShape = (RoundedCornerShape(16.dp).lerp(CircleShape, selectionMorph.value) as RoundedCornerShape)
@@ -2284,13 +2354,24 @@ private fun FileGridItem(entry: FileEntry, language: AppLanguage, selected: Bool
         highlighted -> MaterialTheme.colorScheme.tertiaryContainer
         else -> MaterialTheme.colorScheme.surfaceContainerLow
     }), modifier = Modifier.fillMaxWidth().animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)).clip(itemShape).combinedClickable(onClick = { if (selectionActive || selected) onToggleSelection(entry) else if (entry.isDirectory) onOpenDirectory(entry) else onOpenFile(entry) }, onLongClick = { onLongPress(entry) })) {
-        Column(Modifier.padding(14.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                FileGlyph(iconFor(entry), entry.isDirectory, size = 36.dp, entry = entry, showThumbnails = showThumbnails, thumbnailFile = thumbnailSource(entry), versionKey = thumbnailVersion)
-                if (showInfo) IconButton(onClick = { onInfo(entry) }, modifier = Modifier.size(30.dp)) { Icon(Icons.Outlined.MoreVert, language.t("details")) }
+        if (large) {
+            Column(Modifier.padding(6.dp)) {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    FileGlyph(iconFor(entry), entry.isDirectory, size = 42.dp, entry = entry, showThumbnails = showThumbnails, thumbnailFile = thumbnailSource(entry), versionKey = thumbnailVersion)
+                    if (showInfo) Box(Modifier.align(Alignment.TopEnd).size(22.dp).clip(CircleShape).clickable { onInfo(entry) }, contentAlignment = Alignment.Center) { Icon(Icons.Outlined.MoreVert, language.t("details"), modifier = Modifier.size(16.dp)) }
+                }
+                Spacer(Modifier.height(6.dp)); Text(entry.name, style = MaterialTheme.typography.bodySmall, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(2.dp)); Text(fileSecondaryText(entry, language), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
-            Spacer(Modifier.height(22.dp)); Text(entry.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(4.dp)); Text(fileSecondaryText(entry, language), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        } else {
+            Column(Modifier.padding(14.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    FileGlyph(iconFor(entry), entry.isDirectory, size = 36.dp, entry = entry, showThumbnails = showThumbnails, thumbnailFile = thumbnailSource(entry), versionKey = thumbnailVersion)
+                    if (showInfo) IconButton(onClick = { onInfo(entry) }, modifier = Modifier.size(30.dp)) { Icon(Icons.Outlined.MoreVert, language.t("details")) }
+                }
+                Spacer(Modifier.height(22.dp)); Text(entry.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(4.dp)); Text(fileSecondaryText(entry, language), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            }
         }
     }
 }
@@ -4469,7 +4550,7 @@ private fun buildGutterText(layout: TextLayoutResult, content: String): String {
 }
 
 @Composable
-private fun ImageViewerScreen(file: FileEntry, language: AppLanguage, position: Int, count: Int, siblings: List<FileEntry>, direction: Int, onPrevious: () -> Unit, onNext: () -> Unit, onShare: () -> Unit, onDismiss: () -> Unit) {
+private fun ImageViewerScreen(file: FileEntry, language: AppLanguage, position: Int, count: Int, siblings: List<FileEntry>, direction: Int, onPrevious: () -> Unit, onNext: () -> Unit, onShare: () -> Unit, showFavorite: Boolean, isBookmarked: Boolean, onToggleBookmark: () -> Unit, onDelete: () -> Unit, onDismiss: () -> Unit) {
     var scale by remember(file.uri) { mutableStateOf(1f) }
     var offset by remember(file.uri) { mutableStateOf(Offset.Zero) }
     val hasPrevious = position > 0
@@ -4651,6 +4732,8 @@ private fun ImageViewerScreen(file: FileEntry, language: AppLanguage, position: 
                             }
                             if (scale == 1f) offset = Offset.Zero
                         }) { Text("${kotlin.math.round(scale).toInt()}×", color = Color.White) }
+                        if (showFavorite) IconButton(onClick = onToggleBookmark) { Icon(if (isBookmarked) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder, language.t(if (isBookmarked) "unfavorite" else "favorite"), tint = Color.White) }
+                        IconButton(onClick = onDelete) { Icon(Icons.Rounded.DeleteOutline, language.t("delete"), tint = Color.White) }
                         IconButton(onClick = onShare) { Icon(Icons.Rounded.Share, language.t("share"), tint = Color.White) }
                     }
                 }
