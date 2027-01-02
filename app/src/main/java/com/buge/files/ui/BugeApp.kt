@@ -1566,34 +1566,22 @@ private fun BugeNavigationRail(destination: AppDestination, language: AppLanguag
     }
 }
 
-private fun navigationIcon(destination: AppDestination, selected: Boolean): ImageVector = if (selected) when (destination) {
-    AppDestination.BROWSE -> Icons.Rounded.Folder
-    AppDestination.RECENTS -> Icons.Rounded.FileOpen
-    AppDestination.FAVORITES -> Icons.Rounded.Bookmark
-    AppDestination.STORAGE -> Icons.Rounded.Storage
-    AppDestination.SETTINGS -> Icons.Rounded.Settings
-} else when (destination) {
-    AppDestination.BROWSE -> Icons.Outlined.FolderOpen
-    AppDestination.RECENTS -> Icons.Outlined.FileOpen
-    AppDestination.FAVORITES -> Icons.Outlined.BookmarkBorder
-    AppDestination.STORAGE -> Icons.Outlined.Storage
-    AppDestination.SETTINGS -> Icons.Outlined.Settings
-}
-
 @Composable
 private fun NavigationIcon(destination: AppDestination, selected: Boolean, contentDescription: String? = null, tint: Color = LocalContentColor.current, modifier: Modifier = Modifier.size(24.dp)) {
-    if (selected) {
-        Icon(navigationIcon(destination, true), contentDescription, tint = tint, modifier = modifier)
-    } else {
-        val res = when (destination) {
-            AppDestination.BROWSE -> R.drawable.ic_nav_folder_open_rounded
-            AppDestination.RECENTS -> R.drawable.ic_nav_file_open_rounded
-            AppDestination.FAVORITES -> R.drawable.ic_nav_bookmark_rounded
-            AppDestination.STORAGE -> R.drawable.ic_nav_storage_rounded
-            AppDestination.SETTINGS -> R.drawable.ic_nav_settings_rounded
-        }
-        Icon(painterResource(res), contentDescription, tint = tint, modifier = modifier)
+    val res = if (selected) when (destination) {
+        AppDestination.BROWSE -> R.drawable.ic_nav_folder_rounded_filled
+        AppDestination.RECENTS -> R.drawable.ic_nav_file_open_rounded_filled
+        AppDestination.FAVORITES -> R.drawable.ic_nav_bookmark_rounded_filled
+        AppDestination.STORAGE -> R.drawable.ic_nav_storage_rounded_filled
+        AppDestination.SETTINGS -> R.drawable.ic_nav_settings_rounded_filled
+    } else when (destination) {
+        AppDestination.BROWSE -> R.drawable.ic_nav_folder_open_rounded
+        AppDestination.RECENTS -> R.drawable.ic_nav_file_open_rounded
+        AppDestination.FAVORITES -> R.drawable.ic_nav_bookmark_rounded
+        AppDestination.STORAGE -> R.drawable.ic_nav_storage_rounded
+        AppDestination.SETTINGS -> R.drawable.ic_nav_settings_rounded
     }
+    Icon(painterResource(res), contentDescription, tint = tint, modifier = modifier)
 }
 
 private fun navigationItems(language: AppLanguage, visibleDestinations: Set<AppDestination>): List<Triple<AppDestination, ImageVector, String>> = listOf(
