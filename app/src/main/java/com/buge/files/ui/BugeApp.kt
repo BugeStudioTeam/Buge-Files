@@ -190,6 +190,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ProgressIndicatorDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -267,6 +268,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -1375,7 +1377,7 @@ private fun BugeNavigationBar(destination: AppDestination, language: AppLanguage
                 NavigationBarItem(
                     selected = destination == item.first,
                     onClick = { onSelect(item.first) },
-                    icon = { Icon(navigationIcon(item.first, destination == item.first), null) },
+                    icon = { NavigationIcon(item.first, destination == item.first) },
                     label = { Text(item.third, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, modifier = Modifier.basicMarquee()) }
                 )
             }
@@ -1485,7 +1487,7 @@ private fun BugeNavigationBar(destination: AppDestination, language: AppLanguage
                     PillNavigationItem(
                         selected = selected,
                         hovered = hovered,
-                        icon = navigationIcon(item.first, selected),
+                        destination = item.first,
                         label = item.third,
                         onClick = { onSelect(item.first) },
                         modifier = Modifier
@@ -1502,7 +1504,7 @@ private fun BugeNavigationBar(destination: AppDestination, language: AppLanguage
 }
 
 @Composable
-private fun PillNavigationItem(selected: Boolean, hovered: Boolean, icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun PillNavigationItem(selected: Boolean, hovered: Boolean, destination: AppDestination, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val covered = selected || hovered
@@ -1525,7 +1527,7 @@ private fun PillNavigationItem(selected: Boolean, hovered: Boolean, icon: ImageV
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Icon(icon, contentDescription = label, tint = contentColor, modifier = Modifier.size(24.dp))
+        NavigationIcon(destination, selected, label, contentColor, Modifier.size(24.dp))
         AnimatedVisibility(
             visible = selected,
             enter = expandHorizontally(
@@ -1557,7 +1559,7 @@ private fun BugeNavigationRail(destination: AppDestination, language: AppLanguag
             NavigationRailItem(
                 selected = destination == item.first,
                 onClick = { onSelect(item.first) },
-                icon = { Icon(navigationIcon(item.first, destination == item.first), null) },
+                icon = { NavigationIcon(item.first, destination == item.first) },
                 label = { Text(item.third, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, modifier = Modifier.basicMarquee()) }
             )
         }
@@ -1576,6 +1578,22 @@ private fun navigationIcon(destination: AppDestination, selected: Boolean): Imag
     AppDestination.FAVORITES -> Icons.Outlined.BookmarkBorder
     AppDestination.STORAGE -> Icons.Outlined.Storage
     AppDestination.SETTINGS -> Icons.Outlined.Settings
+}
+
+@Composable
+private fun NavigationIcon(destination: AppDestination, selected: Boolean, contentDescription: String? = null, tint: Color = LocalContentColor.current, modifier: Modifier = Modifier.size(24.dp)) {
+    if (selected) {
+        Icon(navigationIcon(destination, true), contentDescription, tint = tint, modifier = modifier)
+    } else {
+        val res = when (destination) {
+            AppDestination.BROWSE -> R.drawable.ic_nav_folder_open_rounded
+            AppDestination.RECENTS -> R.drawable.ic_nav_file_open_rounded
+            AppDestination.FAVORITES -> R.drawable.ic_nav_bookmark_rounded
+            AppDestination.STORAGE -> R.drawable.ic_nav_storage_rounded
+            AppDestination.SETTINGS -> R.drawable.ic_nav_settings_rounded
+        }
+        Icon(painterResource(res), contentDescription, tint = tint, modifier = modifier)
+    }
 }
 
 private fun navigationItems(language: AppLanguage, visibleDestinations: Set<AppDestination>): List<Triple<AppDestination, ImageVector, String>> = listOf(
