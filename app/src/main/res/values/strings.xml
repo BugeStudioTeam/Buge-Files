@@ -312,4 +312,5 @@
     <string name="open_as_audio">Audio</string>
     <string name="open_as_archive">Archive</string>
     <string name="open_as_any">Any</string>
+    <string name="minimize">Minimize</string>
 </resources>
