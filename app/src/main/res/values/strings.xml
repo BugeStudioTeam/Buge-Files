@@ -124,11 +124,10 @@
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="dynamic">Dynamic Color</string>
-    <string name="indigo">Indigo</string>
-    <string name="ocean">Ocean</string>
-    <string name="forest">Forest</string>
-    <string name="sunset">Sunset</string>
-    <string name="orchid">Orchid</string>
+    <string name="maple_leaf">Maple leaf</string>
+    <string name="green_tree">Green tree</string>
+    <string name="winter">Winter</string>
+    <string name="glass">Glass</string>
     <string name="folder">Folder</string>
     <string name="modified">Modified</string>
     <string name="name">Name</string>
