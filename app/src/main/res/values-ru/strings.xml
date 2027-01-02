@@ -70,11 +70,10 @@
     <string name="theme_light">Светлая</string>
     <string name="theme_dark">Тёмная</string>
     <string name="dynamic">Динамический цвет</string>
-    <string name="indigo">Индиго</string>
-    <string name="ocean">Океан</string>
-    <string name="forest">Лес</string>
-    <string name="sunset">Закат</string>
-    <string name="orchid">Орхидея</string>
+    <string name="maple_leaf">Кленовый лист</string>
+    <string name="green_tree">Зелёное дерево</string>
+    <string name="winter">Зима</string>
+    <string name="glass">Стекло</string>
     <string name="folder">Папка</string>
     <string name="modified">Изменён</string>
     <string name="name">Имя</string>
